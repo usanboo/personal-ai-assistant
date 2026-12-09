@@ -1,9 +1,9 @@
 #!/usr/bin/env python3
-"""Удалить событие Google Calendar по id (ОПАСНО — только после явного «да»).
+"""Delete a Google Calendar event by id (DANGEROUS — only after an explicit «yes»).
 
   python3 gcal_del.py --id <eventId>
 
-id берётся из gcal_list.py. Календарь: GCAL_ID или primary. Удаляет ОДНО событие.
+The id comes from gcal_list.py. Calendar: GCAL_ID or primary. Deletes ONE event.
 """
 import argparse
 import os
@@ -27,11 +27,11 @@ def main():
     title = "?"
     try:
         ev = svc.events().get(calendarId=CAL, eventId=args.id).execute()
-        title = ev.get("summary", "(без названия)")
+        title = ev.get("summary", "(no title)")
     except Exception:  # noqa: BLE001
         pass
     svc.events().delete(calendarId=CAL, eventId=args.id).execute()
-    print(f"OK: удалено «{title}» (id {args.id})")
+    print(f"OK: deleted «{title}» (id {args.id})")
 
 
 if __name__ == "__main__":

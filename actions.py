@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Кнопки под сообщениями дозора/дайджеста + напоминания. Только stdlib.
+"""Buttons under watcher/digest messages + reminders. Standard library only.
 
-Claude в конце ответа может добавить блок
+At the end of its answer Claude may add a block
     ---ACTIONS---
-    [{"type":"cal","title":"Созвон с Алексом","start":"2027-01-12T18:00","end":"2027-01-12T19:00",
+    [{"type":"cal","title":"Call with Alex","start":"2027-01-12T18:00","end":"2027-01-12T19:00",
       "location":"","note":""},
-     {"type":"draft","source":"wa","chat":"Алекс","about":"ответить про встречу"},
-     {"type":"remind","title":"Оплатить счёт за телефон"}]
-`split()` отделяет текст от действий, `send()` шлёт текст с кнопками; нажатие обрабатывает
-bot.py (callback "a:<id>"). Ничего не выполняется без нажатия владельцем.
+     {"type":"draft","source":"wa","chat":"Alex","about":"reply about the meeting"},
+     {"type":"remind","title":"Pay the phone bill"}]
+`split()` separates the text from the actions, `send()` sends the text with buttons; presses are handled by
+bot.py (callback "a:<id>"). Nothing runs unless the owner presses a button.
 
-Напоминания: `python3 actions.py remind "текст" --at 2026-12-10T09:00` (бот может так
-ставить «напомни…»); бот проверяет reminders.json раз в 30 с и присылает вовремя.
+Reminders: `python3 actions.py remind "text" --at 2026-12-10T09:00` (the bot uses this for
+«remind me…»); the bot checks reminders.json every 30 s and sends them on time.
 """
 import argparse
 import fcntl
@@ -72,7 +72,7 @@ def _dt(s):
 
 
 def _clean(a):
-    """Проверка одного действия от Claude; мусор отбрасываем."""
+    """Validate one action from Claude; drop garbage."""
     t = a.get("type")
     title = str(a.get("title") or a.get("about") or "").strip()[:120]
     if t == "cal":
@@ -91,14 +91,14 @@ def _clean(a):
             return None
         src = a.get("source") if a.get("source") in ("tg", "wa", "mail") else "tg"
         return {"type": "draft", "source": src, "chat": chat,
-                "title": title or "ответить", "about": str(a.get("about") or title)[:300]}
+                "title": title or "reply", "about": str(a.get("about") or title)[:300]}
     if t == "remind" and title:
         return {"type": "remind", "title": title}
     return None
 
 
 def split(text):
-    """Ответ Claude → (текст без блока, [действия])."""
+    """Claude's answer → (text without the block, [actions])."""
     if not text or MARK not in text:
         return text, []
     body, _, tail = text.partition(MARK)
@@ -111,7 +111,7 @@ def split(text):
 
 
 def register(acts):
-    """Сохраняем действия, возвращаем [(id, действие)]."""
+    """Store the actions, return [(id, action)]."""
     out = []
     with _Lock(ACTIONS):
         db = _load(ACTIONS, {})
@@ -139,7 +139,7 @@ def mark_done(i, status):
 
 def _fmt_dt(s):
     d = _dt(s)
-    wd = ["пн", "вт", "ср", "чт", "пт", "сб", "вс"][d.weekday()]
+    wd = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"][d.weekday()]
     return f"{wd} {d:%d.%m %H:%M}"
 
 
@@ -147,8 +147,8 @@ def button_text(a):
     if a["type"] == "cal":
         return f"📅 {a['title'][:28]} · {_fmt_dt(a['start'])}"
     if a["type"] == "draft":
-        return f"✍️ Ответ: {a['chat'][:30]}"
-    return f"⏰ Завтра: {a['title'][:32]}"
+        return f"✍️ Reply: {a['chat'][:30]}"
+    return f"⏰ Tomorrow: {a['title'][:32]}"
 
 
 def keyboard(pairs):
@@ -157,11 +157,11 @@ def keyboard(pairs):
 
 
 def send(text, acts=None):
-    """Отправить владельцу текст (+ кнопки). URL с токеном нигде не печатаем."""
+    """Send text (+ buttons) to the owner. The URL with the token is never printed."""
     token = os.environ.get("TELEGRAM_TOKEN") or os.environ.get("TELEGRAM_BOT_TOKEN")
     chat = os.environ.get("OWNER_CHAT_ID") or os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
-        raise RuntimeError("нет TELEGRAM_TOKEN/OWNER_CHAT_ID в .env")
+        raise RuntimeError("no TELEGRAM_TOKEN/OWNER_CHAT_ID in .env")
     payload = {"chat_id": chat, "text": text[:4000]}
     kb = keyboard(register(acts)) if acts else None
     if kb:
@@ -174,21 +174,21 @@ def send(text, acts=None):
 
 
 PROMPT_ADDON = f"""
-Если в сообщении есть что-то, с чем владелец может сразу что-то сделать, добавь В САМОМ КОНЦЕ
-блок (он превратится в кнопки и владелец его не увидит как текст):
+If the message contains something the owner can act on right away, add AT THE VERY END
+a block (it becomes buttons; the owner won't see it as text):
 {MARK}
-[JSON-массив, максимум {MAX_ACTIONS} элементов]
-Типы:
-- {{"type":"cal","title":"кратко","start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM","location":"","note":"откуда"}}
-  — только встреча/событие с ТОЧНОЙ датой и временем, которого ещё нет в календаре;
-- {{"type":"draft","source":"tg|wa|mail","chat":"имя чата или отправитель","about":"на что ответить"}}
-  — вопрос или просьба к владельцу, на которую он ещё не ответил;
-- {{"type":"remind","title":"что сделать"}} — важное дело без точного времени.
-Нет таких — блок не добавляй. Если ответ NICHEGO — только NICHEGO, без блока.
+[a JSON array, at most {MAX_ACTIONS} items]
+Types:
+- {{"type":"cal","title":"short","start":"YYYY-MM-DDTHH:MM","end":"YYYY-MM-DDTHH:MM","location":"","note":"source"}}
+  — only a meeting/event with an EXACT date and time that is not in the calendar yet;
+- {{"type":"draft","source":"tg|wa|mail","chat":"chat name or sender","about":"what to reply to"}}
+  — a question or request to the owner they haven't answered yet;
+- {{"type":"remind","title":"what to do"}} — an important task without an exact time.
+None of these — don't add the block. If the answer is NICHEGO — only NICHEGO, no block.
 """
 
 
-# --- напоминания ---------------------------------------------------------------
+# --- reminders -----------------------------------------------------------------
 
 def add_reminder(text, at):
     with _Lock(REMINDERS):
@@ -198,7 +198,7 @@ def add_reminder(text, at):
 
 
 def pop_due():
-    """Забрать наступившие напоминания (вызывает bot.py)."""
+    """Take the reminders that are due (called by bot.py)."""
     with _Lock(REMINDERS):
         r = _load(REMINDERS, [])
         t = now()
@@ -213,21 +213,21 @@ def list_reminders():
 
 
 def main():
-    p = argparse.ArgumentParser(description="напоминания владельцу в Telegram")
+    p = argparse.ArgumentParser(description="reminders to the owner in Telegram")
     sp = p.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("remind")
     s.add_argument("text")
-    s.add_argument("--at", required=True, help="2027-01-10T09:00 (местное время машины)")
+    s.add_argument("--at", required=True, help="2027-01-10T09:00 (local time of the machine)")
     sp.add_parser("list")
     s = sp.add_parser("cancel")
-    s.add_argument("index", type=int, help="номер из list (с 1)")
+    s.add_argument("index", type=int, help="number from list (starting at 1)")
     a = p.parse_args()
     if a.cmd == "remind":
         at = _dt(a.at)
         if not at:
-            sys.exit("неверное время, нужно YYYY-MM-DDTHH:MM")
+            sys.exit("invalid time, need YYYY-MM-DDTHH:MM")
         if at <= now():
-            sys.exit("это время уже прошло")
+            sys.exit("that time has already passed")
         add_reminder(a.text, at)
         print(json.dumps({"ok": True, "at": at.isoformat(timespec="minutes")}, ensure_ascii=False))
     elif a.cmd == "list":
@@ -236,7 +236,7 @@ def main():
         with _Lock(REMINDERS):
             r = sorted(_load(REMINDERS, []), key=lambda x: x.get("at", ""))
             if not 1 <= a.index <= len(r):
-                sys.exit("нет такого номера")
+                sys.exit("no such number")
             gone = r.pop(a.index - 1)
             _save(REMINDERS, r)
         print(json.dumps({"ok": True, "cancelled": gone}, ensure_ascii=False))

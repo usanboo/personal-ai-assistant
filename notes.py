@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Поиск по конспектам лекций владельца (папка notes_dir из config.json).
+"""Search the owner's notes / lecture notes (the notes_dir folder from config.json).
 
-  python3 notes.py list [ПРЕДМЕТ]          какие конспекты есть (новые сверху)
-  python3 notes.py search СЛОВА [--subject Math] [--n 15]
-                                           строки, где есть ВСЕ слова (без учёта регистра и умлаутов)
+  python3 notes.py list [SUBJECT]          which notes exist (newest first)
+  python3 notes.py search WORDS [--subject Math] [--n 15]
+                                           lines containing ALL words (case- and umlaut-insensitive)
 
-Конспект целиком — инструментом Read: <notes_dir>/<file>.
-Транскрипты (папки Transkripte) ищутся тоже, но в выдаче идут после конспектов.
-Копию обновляет ПК раз в час, если он включён.
+A full note — with the Read tool: <notes_dir>/<file>.
+Transcripts (Transkripte folders) are searched too, but listed after the notes.
+Keep notes_dir in sync with your notes app (e.g. Syncthing, rsync, git).
 """
-import profile_cfg as profile  # личные настройки: config.json
+import profile_cfg as profile  # personal settings: config.json
 import argparse
 import json
 import os
@@ -34,7 +34,7 @@ def all_files(subject=None):
                 if subject and norm(subject) not in norm(rel):
                     continue
                 out.append((rel, p))
-    # конспекты раньше транскриптов, внутри — новые сверху
+    # notes before transcripts, newest first within each
     return sorted(out, key=lambda x: ("Transkript" in x[0], -os.path.getmtime(x[1])))
 
 
@@ -63,7 +63,7 @@ def cmd_search(a):
 
 
 def main():
-    p = argparse.ArgumentParser(description="поиск по конспектам лекций")
+    p = argparse.ArgumentParser(description="search lecture notes")
     sp = p.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("list")
     s.add_argument("subject", nargs="?")
@@ -73,7 +73,7 @@ def main():
     s.add_argument("--n", type=int, default=15)
     a = p.parse_args()
     if not os.path.isdir(ROOT):
-        print(json.dumps({"error": "конспектов на ноуте нет — ПК ещё не синхронизировал"}, ensure_ascii=False))
+        print(json.dumps({"error": "no notes found in notes_dir yet — sync them first"}, ensure_ascii=False))
         return
     if a.cmd == "search":
         a.n = max(1, min(a.n, 60))

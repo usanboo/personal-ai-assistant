@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""Отправить письмо (ОТПРАВКА — только после явного «да» владельца в чате).
+"""Send an email (SENDING — only after the owner's explicit «yes» in the chat).
 
   python3 mail_send.py --box main|job|ews '<json>'
 
 json: {"to":"a@b.com[,c@d.com]","subject":"...","body":"...",
-       "cc":"...", "in_reply_to":"<message-id>"}   (cc/in_reply_to необязательны)
+       "cc":"...", "in_reply_to":"<message-id>"}   (cc/in_reply_to are optional)
 
-Ящики: main = основной Gmail, job = job-Gmail, ews = EWS (EWS).
-Секреты — из .env бота, в вывод не попадают.
+Mailboxes: main = main Gmail, job = second Gmail, ews = Exchange (EWS).
+Secrets come from the bot's .env and are never printed.
 """
 import argparse
 import json
@@ -24,12 +24,12 @@ def main():
     spec = json.loads(args.spec)
     for k in ("to", "subject", "body"):
         if not spec.get(k):
-            sys.exit(f"нет поля: {k}")
+            sys.exit(f"missing field: {k}")
     if args.box == "ews":
         info = mc.ews_send(spec)
     else:
         info = mc.gmail_send(args.box, spec)
-    print("OK: отправлено", info)
+    print("OK: sent", info)
 
 
 if __name__ == "__main__":

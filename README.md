@@ -80,8 +80,8 @@ Runs comfortably on an old laptop with 8 GB RAM (no local LLM — the brain is C
 | `profile_cfg.py` + `config.json` | your personal settings |
 | `setup_workdir.py` | generates the agent's allow-list and instructions for your machine |
 
-> Note: code comments, the built-in AI prompts and the bot's short service messages are in Russian (the project's origin);
-> the language of everything the assistant *writes to you* is set by `"language"` in `config.json`.
+> Everything the assistant writes to you (briefings, digests, drafts) is in the language set by
+> `"language"` in `config.json`.
 
 ## License
 

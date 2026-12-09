@@ -1,14 +1,14 @@
 #!/usr/bin/env python3
-"""Вход в ЛИЧНЫЙ аккаунт Telegram для чтения чатов (Telethon). Запускает ВЛАДЕЛЕЦ:
+"""Log in to your PERSONAL Telegram account to read chats (Telethon). Run by the OWNER:
 
   cd ~/assistant && .venv-tg/bin/python tg_login.py
 
-Спросит api_id / api_hash (с my.telegram.org), номер телефона, код из Telegram
-и облачный пароль, если включён. Ничего из этого не печатается. Сохраняет:
+Asks for api_id / api_hash (from my.telegram.org), the phone number, the code from Telegram
+and the cloud password if enabled. None of it is printed. Saves:
   tg_user.env      — api_id/api_hash (600)
-  tg_user.session  — вход (600). Это ПОЛНЫЙ доступ к аккаунту: не копировать,
-                     не коммитить. Отозвать: Telegram → Настройки → Устройства.
-Боту этот скрипт НЕ разрешён; бот только читает через tg_read.py.
+  tg_user.session  — the login (600). This is FULL access to the account: don't copy it,
+                     don't commit it. Revoke: Telegram → Settings → Devices.
+The bot is NOT allowed to run this script; it only reads via tg_read.py.
 """
 import asyncio
 import getpass
@@ -19,27 +19,27 @@ from telethon import TelegramClient, errors
 
 
 def where(t) -> str:
-    """Куда Telegram отправил код — по типу SentCodeType*."""
+    """Where Telegram sent the code — by SentCodeType*."""
     n = type(t).__name__ if t is not None else ""
     return {
-        "SentCodeTypeApp": "в приложение Telegram — чат «Telegram» с синей галочкой (проверь и Архив)",
-        "SentCodeTypeSms": "по SMS",
-        "SentCodeTypeCall": "звонком (код продиктуют)",
-        "SentCodeTypeFlashCall": "сбросом звонка (код = последние цифры номера)",
-        "SentCodeTypeMissedCall": "пропущенным звонком (код = последние цифры номера)",
-        "SentCodeTypeEmailCode": "на почту, привязанную ко входу в Telegram",
-        "SentCodeTypeFragmentSms": "через Fragment (анонимный номер)",
-        "SentCodeTypeFirebaseSms": "по SMS",
-        "CodeTypeSms": "по SMS",
-        "CodeTypeCall": "звонком",
-        "CodeTypeFlashCall": "сбросом звонка",
-        "CodeTypeMissedCall": "пропущенным звонком",
-        "CodeTypeFragmentSms": "через Fragment",
-    }.get(n, n or "неизвестно куда")
+        "SentCodeTypeApp": "to the Telegram app — the «Telegram» chat with a blue tick (check the Archive too)",
+        "SentCodeTypeSms": "by SMS",
+        "SentCodeTypeCall": "by a phone call (the code is read out)",
+        "SentCodeTypeFlashCall": "by a flash call (code = last digits of the number)",
+        "SentCodeTypeMissedCall": "by a missed call (code = last digits of the number)",
+        "SentCodeTypeEmailCode": "to the e-mail linked to your Telegram login",
+        "SentCodeTypeFragmentSms": "via Fragment (anonymous number)",
+        "SentCodeTypeFirebaseSms": "by SMS",
+        "CodeTypeSms": "by SMS",
+        "CodeTypeCall": "by a phone call",
+        "CodeTypeFlashCall": "by a flash call",
+        "CodeTypeMissedCall": "by a missed call",
+        "CodeTypeFragmentSms": "via Fragment",
+    }.get(n, n or "unknown destination")
 
 BOT_DIR = os.path.dirname(os.path.abspath(__file__))
 ENV = os.path.join(BOT_DIR, "tg_user.env")
-SESSION = os.path.join(BOT_DIR, "tg_user")  # Telethon допишет .session
+SESSION = os.path.join(BOT_DIR, "tg_user")  # Telethon appends .session
 
 
 def load_env():
@@ -55,30 +55,30 @@ def load_env():
 async def main():
     os.umask(0o077)
     if not sys.stdin.isatty():
-        sys.exit("Запусти в терминале (нужен ввод кода).")
+        sys.exit("Run it in a terminal (you need to type the code).")
     env = load_env()
     if not (env.get("TG_API_ID") and env.get("TG_API_HASH")):
-        api_id = input("api_id (число с my.telegram.org): ").strip()
-        api_hash = getpass.getpass("api_hash (ввод скрыт): ").strip()
+        api_id = input("api_id (a number from my.telegram.org): ").strip()
+        api_hash = getpass.getpass("api_hash (input hidden): ").strip()
         if not api_id.isdigit() or len(api_hash) < 16:
-            sys.exit("Похоже на опечатку: api_id — число, api_hash — длинная строка.")
+            sys.exit("Looks like a typo: api_id is a number, api_hash is a long string.")
         with open(ENV, "w", encoding="utf-8") as f:
             f.write(f"TG_API_ID={api_id}\nTG_API_HASH={api_hash}\n")
         env = {"TG_API_ID": api_id, "TG_API_HASH": api_hash}
     os.chmod(ENV, 0o600)
 
     client = TelegramClient(SESSION, int(env["TG_API_ID"]), env["TG_API_HASH"],
-                            device_model="Ассистент (ноут, только чтение)",
+                            device_model="Assistant (read-only)",
                             system_version="Linux", app_version="1.0")
     await client.connect()
     if not await client.is_user_authorized():
-        phone = input("Номер телефона (+49...): ").strip().replace(" ", "")
+        phone = input("Phone number (+1...): ").strip().replace(" ", "")
         sent = await client.send_code_request(phone)
         while True:
-            print(f"Код отправлен: {where(sent.type)}."
-                  + (f" Если не придёт — введи r, и Telegram пришлёт иначе ({where(sent.next_type)})."
+            print(f"Code sent: {where(sent.type)}."
+                  + (f" If it doesn't arrive, type r and Telegram will send it another way ({where(sent.next_type)})."
                      if getattr(sent, "next_type", None) else ""))
-            code = input("Код (или r — прислать ещё раз): ").strip()
+            code = input("Code (or r to resend): ").strip()
             if code.lower() == "r":
                 sent = await client.send_code_request(phone, force_sms=True)
                 continue
@@ -86,28 +86,28 @@ async def main():
                 await client.sign_in(phone, code, phone_code_hash=sent.phone_code_hash)
                 break
             except errors.SessionPasswordNeededError:
-                await client.sign_in(password=getpass.getpass("Облачный пароль (ввод скрыт): "))
+                await client.sign_in(password=getpass.getpass("Cloud password (input hidden): "))
                 break
             except (errors.PhoneCodeInvalidError, errors.PhoneCodeEmptyError):
-                print("Код неверный, попробуй ещё раз.")
+                print("Wrong code, try again.")
     me = await client.get_me()
     await client.disconnect()
     os.chmod(SESSION + ".session", 0o600)
-    print(f"\nГотово: вошёл как {me.first_name or ''} {me.last_name or ''}".rstrip()
-          + ". Сессия сохранена в tg_user.session (600). Окно можно закрыть.")
+    print(f"\nDone: logged in as {me.first_name or ''} {me.last_name or ''}".rstrip()
+          + ". Session saved to tg_user.session (600). You can close the window.")
 
 
 if __name__ == "__main__":
     try:
         asyncio.run(main())
     except errors.FloodWaitError as e:
-        sys.exit(f"Telegram просит подождать {e.seconds // 60 + 1} мин. перед новым кодом — "
-                 f"слишком много попыток. Не перезапускай раньше.")
+        sys.exit(f"Telegram asks to wait {e.seconds // 60 + 1} min before a new code — "
+                 f"too many attempts. Don't restart earlier.")
     except errors.PhoneNumberInvalidError:
-        sys.exit("Номер не принят: нужен полный формат с + и кодом страны, например +49...")
+        sys.exit("Number rejected: use the full format with + and the country code, e.g. +1...")
     except errors.PhoneCodeExpiredError:
-        sys.exit("Код устарел — запусти скрипт заново.")
+        sys.exit("The code expired — run the script again.")
     except (errors.ApiIdInvalidError, errors.ApiIdPublishedFloodError):
-        sys.exit("api_id/api_hash не приняты. Удали tg_user.env и введи ключи заново.")
+        sys.exit("api_id/api_hash rejected. Delete tg_user.env and enter the keys again.")
     except KeyboardInterrupt:
-        sys.exit("\nПрервано.")
+        sys.exit("\nCancelled.")

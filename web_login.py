@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""Один раз войти в портал для бота. Запускает ВЛАДЕЛЕЦ, сидя у ноута (нужен экран).
+"""Log in to a portal once for the bot. Run by the OWNER at the machine (needs a screen).
 
-  ~/assistant/.venv-web/bin/python ~/assistant/web_login.py <профиль из config.json>
+  ~/assistant/.venv-web/bin/python ~/assistant/web_login.py <profile from config.json>
 
-Откроется окно Chromium. Войди как обычно (логин, пароль, 2FA), убедись, что
-видишь свою страницу, и закрой окно. Вход сохранится в browser_profiles/<имя>/,
-и бот сможет читать портал (только читать). Боту этот скрипт не разрешён.
+A Chromium window opens. Log in as usual (login, password, 2FA), make sure
+you see your page, and close the window. The login is saved in browser_profiles/<name>/,
+and the bot can read the portal (read only). The bot is not allowed to run this script.
 """
 import os
 import sys
@@ -27,10 +27,10 @@ def lock_down(path):
 
 def main():
     if len(sys.argv) != 2 or sys.argv[1] not in PROFILES:
-        sys.exit("укажи профиль: " + " | ".join(sorted(PROFILES)))
+        sys.exit("give a profile: " + " | ".join(sorted(PROFILES)))
     name = sys.argv[1]
     if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
-        sys.exit("нужен экран: запусти в терминале на самом ноуте, не по ssh")
+        sys.exit("needs a screen: run it in a terminal on the machine itself, not over ssh")
     os.makedirs(PROFILES_DIR, mode=0o700, exist_ok=True)
     os.chmod(PROFILES_DIR, 0o700)
     pdir = os.path.join(PROFILES_DIR, name)
@@ -39,8 +39,8 @@ def main():
         ctx = pw.chromium.launch_persistent_context(pdir, headless=False, channel="chromium", no_viewport=True)
         page = ctx.pages[0] if ctx.pages else ctx.new_page()
         page.goto(start)
-        print(f"Войди в {start} и закрой окно браузера, когда увидишь свою страницу.")
-        # снимаем cookies, пока окно открыто: сессионные пропадут при закрытии
+        print(f"Log in at {start} and close the browser window once you see your page.")
+        # snapshot cookies while the window is open: session cookies vanish on close
         while True:
             try:
                 if not ctx.pages:
@@ -54,7 +54,7 @@ def main():
         except Exception:
             pass
     lock_down(pdir)
-    print("Готово, вход сохранён. Можно писать боту.")
+    print("Done, login saved. You can message the bot.")
 
 
 if __name__ == "__main__":

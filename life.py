@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Личные сроки: документы, ВНЖ/визы, страховка, налоги, договоры, продления.
+"""Personal deadlines: documents, residence permit/visa, insurance, taxes, contracts, renewals.
 
-  python3 life.py add "Паспорт истекает" --date 2027-03-31 [--note "записаться на продление за 2 месяца"]
-  python3 life.py list            все сроки (ближайшие сверху)
-  python3 life.py del N           удалить N-й из list
+  python3 life.py add "Passport expires" --date 2027-03-31 [--note "book a renewal appointment 2 months ahead"]
+  python3 life.py list            all deadlines (nearest first)
+  python3 life.py del N           delete the N-th from list
 
-Дозор напоминает за 30, 14, 7, 3 и 1 день (каждый раз по одному сообщению);
-утренняя сводка показывает сроки ближе 30 дней. Файл life_deadlines.json (600) — вне git.
+The watcher reminds 30, 14, 7, 3 and 1 day before (one message per step);
+the morning briefing shows deadlines within 30 days. File life_deadlines.json (600) — outside git.
 """
 import argparse
 import json
@@ -17,7 +17,7 @@ from datetime import date, datetime
 
 BOT_DIR = os.path.dirname(os.path.abspath(__file__))
 FILE = os.path.join(BOT_DIR, "life_deadlines.json")
-REMIND_DAYS = (1, 3, 7, 14, 30)  # по возрастанию
+REMIND_DAYS = (1, 3, 7, 14, 30)  # ascending
 
 
 def load():
@@ -45,7 +45,7 @@ def upcoming(within=30):
 
 
 def due_reminders(reminded):
-    """→ [(ключ, срок с days_left)] — ближайшая наступившая ступень, каждая по разу."""
+    """→ [(key, deadline with days_left)] — the nearest reached step, each only once."""
     out = []
     for x in load():
         left = days_left(x)
@@ -61,7 +61,7 @@ def due_reminders(reminded):
 
 
 def main():
-    p = argparse.ArgumentParser(description="личные сроки: документы, договоры, продления")
+    p = argparse.ArgumentParser(description="personal deadlines: documents, contracts, renewals")
     sp = p.add_subparsers(dest="cmd", required=True)
     s = sp.add_parser("add")
     s.add_argument("title")
@@ -76,7 +76,7 @@ def main():
         try:
             d = date.fromisoformat(a.date)
         except ValueError:
-            sys.exit("дата нужна как YYYY-MM-DD")
+            sys.exit("the date must be YYYY-MM-DD")
         item = {"id": secrets.token_hex(4), "title": a.title.strip()[:200], "date": d.isoformat(),
                 "note": a.note.strip()[:500], "added": datetime.now().astimezone().isoformat(timespec="minutes")}
         save(items + [item])
@@ -86,7 +86,7 @@ def main():
                          ensure_ascii=False, indent=1))
     else:
         if not 1 <= a.index <= len(items):
-            sys.exit("нет такого номера")
+            sys.exit("no such number")
         gone = items.pop(a.index - 1)
         save(items)
         print(json.dumps({"ok": True, "deleted": gone}, ensure_ascii=False))

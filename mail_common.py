@@ -1,11 +1,11 @@
-"""Общие помощники для почты бота: Gmail (IMAP/SMTP) и Exchange/Outlook (EWS, по желанию).
+"""Shared mail helpers for the bot: Gmail (IMAP/SMTP) and Exchange/Outlook (EWS, optional).
 
-Импортируется mail_read.py и mail_send.py (лежат в той же папке).
-Секреты только из окружения (.env бота), в вывод не попадают:
-  GMAIL_MAIN_USER / GMAIL_MAIN_PASS   — основной Gmail (app-пароль)
-  GMAIL_JOB_USER  / GMAIL_JOB_PASS    — второй Gmail, по желанию
-  EWS_USER / EWS_PASSWORD             — логин и пароль Exchange (вуз/работа), по желанию
-  EWS_ADDRESS / EWS_SERVER            — адрес ящика и сервер EWS (например mail.example.edu)
+Imported by mail_read.py and mail_send.py (in the same folder).
+Secrets come only from the environment (the bot's .env) and are never printed:
+  GMAIL_MAIN_USER / GMAIL_MAIN_PASS   — main Gmail (app password)
+  GMAIL_JOB_USER  / GMAIL_JOB_PASS    — second Gmail, optional
+  EWS_USER / EWS_PASSWORD             — Exchange login and password (university/work), optional
+  EWS_ADDRESS / EWS_SERVER            — mailbox address and EWS server (e.g. mail.example.edu)
 """
 import email
 import imaplib
@@ -21,15 +21,15 @@ from email.utils import parseaddr, parsedate_to_datetime
 from html.parser import HTMLParser
 
 BOT_DIR = os.path.dirname(os.path.abspath(__file__))
-# Сюда сохраняются вложения — туда же бот кладёт присланные файлы, и у него
-# есть право их читать (Read(tg_files/**)).
+# Attachments are saved here — the bot puts received files here too, and it is
+# allowed to read them (Read(tg_files/**)).
 ATTACH_DIR = os.path.join(BOT_DIR, "work", "tg_files")
 
 
 def _load_env():
-    # читаем .env рядом со скриптом сами: скрипты запускает дочерний процесс
-    # claude -p, у него нет переменных из .env бота. setdefault — чтобы уже
-    # заданное окружение имело приоритет.
+    # read the .env next to the script ourselves: the scripts are started by the child process
+    # claude -p, which doesn't have the bot's .env variables. setdefault — so that
+    # an already set environment takes priority.
     p = os.path.join(BOT_DIR, ".env")
     try:
         with open(p, encoding="utf-8") as f:
@@ -44,18 +44,18 @@ def _load_env():
 
 _load_env()
 
-# На каждый ящик — список допустимых пар ключей (берётся первая заполненная).
-# job поддерживает ранее заведённые GMAIL2_*, main — GMAIL1_* как запасные имена.
+# Per mailbox — a list of allowed key pairs (the first filled one is used).
+# job also accepts older GMAIL2_* names, main — GMAIL1_* as fallback names.
 GMAIL = {
     "main": [("GMAIL_MAIN_USER", "GMAIL_MAIN_PASS"), ("GMAIL1_USER", "GMAIL1_APP_PASSWORD")],
     "job": [("GMAIL_JOB_USER", "GMAIL_JOB_PASS"), ("GMAIL2_USER", "GMAIL2_APP_PASSWORD")],
 }
 EWS_ADDRESS = os.environ.get("EWS_ADDRESS", "")
-SNIPPET = 600       # в списках — короткий фрагмент
-FULL_LIMIT = 20000  # «целиком»: потолок, чтобы рассылки на 100 КБ не забивали контекст
+SNIPPET = 600       # in lists — a short snippet
+FULL_LIMIT = 20000  # «full»: a cap so 100 KB newsletters don't flood the context
 
 
-# --- текст / html -----------------------------------------------------------
+# --- text / html --------------------------------------------------------------
 
 class _Html(HTMLParser):
     SKIP = {"script", "style", "head"}
@@ -115,15 +115,15 @@ def _full(text):
             "length": len(text)}
 
 
-# --- Gmail IMAP (чтение) ----------------------------------------------------
+# --- Gmail IMAP (reading) -------------------------------------------------------
 
 def _gmail_creds(box):
     for uk, pk in GMAIL[box]:
         user, pwd = os.environ.get(uk), os.environ.get(pk)
         if user and pwd:
             return user, pwd
-    names = " или ".join(f"{uk}+{pk}" for uk, pk in GMAIL[box])
-    raise SystemExit(f"для ящика {box} нет креды: задай {names} в .env бота")
+    names = " or ".join(f"{uk}+{pk}" for uk, pk in GMAIL[box])
+    raise SystemExit(f"no credentials for mailbox {box}: set {names} in the bot's .env")
 
 
 def _imap(box):
@@ -174,7 +174,7 @@ def _part_text(msg):
 
 
 def _gmail_attachments(msg):
-    """Части-вложения письма по порядку: (часть, имя)."""
+    """Attachment parts of a message in order: (part, name)."""
     out = []
     for part in msg.walk():
         if part.get_content_maintype() == "multipart":
@@ -233,21 +233,21 @@ def gmail_list(box, n=10):
     imap = _imap(box)
     try:
         _, data = imap.uid("SEARCH", None, "ALL")
-        uids = data[0].split()[-n:][::-1]  # последние n, новые первыми
+        uids = data[0].split()[-n:][::-1]  # the last n, newest first
         return _gmail_summaries(box, imap, uids)
     finally:
         _logout(imap)
 
 
 def gmail_search(box, query, n=10):
-    """Поиск синтаксисом Gmail (как в строке поиска): from:, subject:,
-    newer_than:7d, has:attachment, слова..."""
+    """Search with Gmail syntax (as in the search box): from:, subject:,
+    newer_than:7d, has:attachment, words..."""
     imap = _imap(box)
     try:
         imap.literal = query.encode("utf-8")
         typ, data = imap.uid("SEARCH", "CHARSET", "UTF-8", "X-GM-RAW")
         if typ != "OK":
-            raise SystemExit(f"поиск Gmail не удался: {typ}")
+            raise SystemExit(f"Gmail search failed: {typ}")
         uids = (data[0] or b"").split()[-n:][::-1]
         return _gmail_summaries(box, imap, uids)
     finally:
@@ -255,12 +255,12 @@ def gmail_search(box, query, n=10):
 
 
 def gmail_get(box, uid):
-    """Письмо целиком: заголовки, полный текст (до FULL_LIMIT), вложения."""
+    """The full email: headers, full text (up to FULL_LIMIT), attachments."""
     imap = _imap(box)
     try:
         msg = _gmail_fetch(imap, str(uid))
         if msg is None:
-            raise SystemExit(f"письмо uid={uid} не найдено в {box}")
+            raise SystemExit(f"email uid={uid} not found in {box}")
         _, un = imap.uid("SEARCH", None, "UNSEEN")
         unseen = str(uid).encode() in set(un[0].split()) if un and un[0] else False
         rec = _gmail_meta(box, str(uid), msg, unseen)
@@ -276,15 +276,15 @@ def gmail_get(box, uid):
 
 
 def gmail_attachment(box, uid, index):
-    """Сохранить вложение №index в work/tg_files/, вернуть путь от work/."""
+    """Save attachment #index to work/tg_files/, return the path relative to work/."""
     imap = _imap(box)
     try:
         msg = _gmail_fetch(imap, str(uid))
         if msg is None:
-            raise SystemExit(f"письмо uid={uid} не найдено в {box}")
+            raise SystemExit(f"email uid={uid} not found in {box}")
         atts = _gmail_attachments(msg)
         if not 0 <= index < len(atts):
-            raise SystemExit(f"в письме {len(atts)} вложений, индекса {index} нет")
+            raise SystemExit(f"the email has {len(atts)} attachments, no index {index}")
         part, fn = atts[index]
         return _save_attachment(fn, part.get_payload(decode=True) or b"")
     finally:
@@ -300,7 +300,7 @@ def _save_attachment(filename, data):
     return {"saved": f"tg_files/{name}", "size": len(data)}
 
 
-# --- Gmail SMTP (отправка) --------------------------------------------------
+# --- Gmail SMTP (sending) -------------------------------------------------------
 
 def gmail_send(box, spec):
     user, pwd = _gmail_creds(box)
@@ -336,7 +336,7 @@ def _ews_account():
                              Credentials)
     user, pwd = os.environ.get("EWS_USER"), os.environ.get("EWS_PASSWORD")
     if not user or not pwd:
-        raise SystemExit("EWS_USER/EWS_PASSWORD не заданы в .env бота")
+        raise SystemExit("EWS_USER/EWS_PASSWORD are not set in the bot's .env")
     cfg = Configuration(server=os.environ.get("EWS_SERVER", ""),
                         credentials=Credentials(user, pwd), auth_type=NTLM)
     return Account(primary_smtp_address=EWS_ADDRESS, config=cfg,
@@ -394,8 +394,8 @@ def ews_list(n=10):
 
 
 def ews_search(query, n=10):
-    """Поиск во входящих EWS: строка запроса Exchange (слова, from:, subject:);
-    если сервер её не понимает — по теме."""
+    """Search the EWS inbox: an Exchange query string (words, from:, subject:);
+    if the server doesn't understand it — by subject."""
     from exchangelib import Q
     acc = _ews_account()
     try:
@@ -410,7 +410,7 @@ def _ews_item(acc, item_id):
     try:
         return acc.inbox.get(id=item_id)
     except Exception as e:  # noqa: BLE001
-        raise SystemExit(f"письмо EWS не найдено: {type(e).__name__}")
+        raise SystemExit(f"EWS email not found: {type(e).__name__}")
 
 
 def ews_get(item_id):
@@ -431,7 +431,7 @@ def ews_attachment(item_id, index):
     acc = _ews_account()
     files = _ews_files(_ews_item(acc, item_id))
     if not 0 <= index < len(files):
-        raise SystemExit(f"в письме {len(files)} вложений, индекса {index} нет")
+        raise SystemExit(f"the email has {len(files)} attachments, no index {index}")
     a = files[index]
     return _save_attachment(a.name or "attachment", a.content or b"")
 

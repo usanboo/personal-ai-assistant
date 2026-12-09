@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
-"""Голосовое → текст локально: NVIDIA Parakeet TDT 0.6B v3 (int8, ONNX, CPU).
+"""Voice → text locally: NVIDIA Parakeet TDT 0.6B v3 (int8, ONNX, CPU).
 
   .venv-asr/bin/python asr.py FILE [FILE ...]
 
-Печатает JSON: {"text": "...", "audio_sec": 12.3, "asr_sec": 2.1}
-(для нескольких файлов — по строке JSON на файл). Звук никуда не отправляется.
-Языки: 25 европейских (немецкий, русский, английский, украинский...), язык
-определяется сам. Длинные записи режутся по паузам (Silero VAD).
+Prints JSON: {"text": "...", "audio_sec": 12.3, "asr_sec": 2.1}
+(for several files — one JSON line per file). The audio is never sent anywhere.
+Languages: 25 European ones (German, Russian, English, Ukrainian...), the language
+is detected automatically. Long recordings are split at pauses (Silero VAD).
 """
 import json
 import os
@@ -14,8 +14,8 @@ import subprocess
 import sys
 import time
 
-# модель уже в ~/.cache/huggingface — не ходим в сеть на каждом голосовом
-# (первичная загрузка: HF_HUB_OFFLINE=0 .venv-asr/bin/python asr.py FILE)
+# the model is already in ~/.cache/huggingface — don't go online for every voice message
+# (first download: HF_HUB_OFFLINE=0 .venv-asr/bin/python asr.py FILE)
 os.environ.setdefault("HF_HUB_OFFLINE", "1")
 
 import numpy as np  # noqa: E402
@@ -24,12 +24,12 @@ import onnxruntime as ort  # noqa: E402
 
 MODEL = "nemo-parakeet-tdt-0.6b-v3"
 SR = 16000
-VAD_FROM_SEC = 25  # короче — целиком, длиннее — кусками по паузам
-MAX_SEC = 30 * 60  # больше получаса не распознаём
+VAD_FROM_SEC = 25  # shorter — in one piece, longer — in chunks split at pauses
+MAX_SEC = 30 * 60  # nothing longer than half an hour is transcribed
 
 
 def decode(path):
-    """Любой формат (ogg/opus, m4a, mp3, mp4...) → float32 моно 16 кГц."""
+    """Any format (ogg/opus, m4a, mp3, mp4...) → float32 mono 16 kHz."""
     raw = subprocess.run(
         ["ffmpeg", "-v", "error", "-nostdin", "-i", path, "-t", str(MAX_SEC),
          "-ac", "1", "-ar", str(SR), "-f", "s16le", "-"],
@@ -46,7 +46,7 @@ def transcribe(path):
     sec = len(wav) / SR
     t0 = time.monotonic()
     if _model is None:
-        # без пула памяти onnxruntime: ~1.1 ГБ вместо ~2.1 ГБ (на ноуте 8 ГБ), скорость та же
+        # without the onnxruntime memory arena: ~1.1 GB instead of ~2.1 GB (on an 8 GB laptop), same speed
         so = ort.SessionOptions()
         so.enable_cpu_mem_arena = False
         _model = onnx_asr.load_model(MODEL, quantization="int8", sess_options=so)

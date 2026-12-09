@@ -1,6 +1,6 @@
-// Общее для WhatsApp Web (whatsapp-web.js): клиент ТОЛЬКО ДЛЯ ЧТЕНИЯ.
-// Вход хранится в ../wa_session (700) — это доступ к WhatsApp владельца: не копировать, не коммитить.
-// Отключить: телефон → WhatsApp → Связанные устройства → «Ассистент (ноут)» → Выйти.
+// Shared WhatsApp Web code (whatsapp-web.js): a READ-ONLY client.
+// The login is stored in ../wa_session (700) — it is access to the owner's WhatsApp: don't copy, don't commit.
+// To disconnect: phone → WhatsApp → Linked devices → «Assistant» → Log out.
 'use strict';
 const fs = require('fs');
 const os = require('os');
@@ -19,10 +19,10 @@ function findChrome() {
     const p = path.join(base, d, 'chrome-linux64', 'chrome');
     if (fs.existsSync(p)) return p;
   }
-  throw new Error('не найден Chromium Playwright');
+  throw new Error('Playwright Chromium not found');
 }
 
-// Всё, что пишет, отправляет, меняет или выдаёт «прочитано» / «в сети» — запрещено.
+// Everything that writes, sends, changes something or reveals «read» / «online» is forbidden.
 const DENY_CLIENT = ['sendMessage', 'sendSeen', 'markChatUnread', 'archiveChat', 'unarchiveChat',
   'pinChat', 'unpinChat', 'muteChat', 'unmuteChat', 'setStatus', 'setDisplayName',
   'setProfilePicture', 'deleteProfilePicture', 'createGroup', 'acceptInvite', 'acceptGroupV4Invite',
@@ -39,7 +39,7 @@ const DENY_MSG = ['reply', 'forward', 'delete', 'react', 'star', 'unstar', 'edit
   'acceptGroupV4Invite', 'getInfo'];
 
 function deny(name) {
-  return () => { throw new Error(`WhatsApp только для чтения: ${name} запрещён`); };
+  return () => { throw new Error(`WhatsApp is read-only: ${name} is forbidden`); };
 }
 
 function lockdown(client) {
@@ -56,7 +56,7 @@ function makeClient({ headless = true } = {}) {
   fs.chmodSync(SESSION_DIR, 0o700);
   const client = new wweb.Client({
     authStrategy: new wweb.LocalAuth({ dataPath: SESSION_DIR, clientId: 'owner' }),
-    deviceName: 'Ассистент (ноут)',
+    deviceName: 'Assistant',
     markOnlineAvailable: false,
     puppeteer: {
       headless,
@@ -68,7 +68,7 @@ function makeClient({ headless = true } = {}) {
   return client;
 }
 
-// Один процесс за раз (профиль Chromium не делится).
+// One process at a time (the Chromium profile can't be shared).
 async function withLock(fn, waitMs = 15 * 60 * 1000) {
   const t0 = Date.now();
   for (;;) {
@@ -76,7 +76,7 @@ async function withLock(fn, waitMs = 15 * 60 * 1000) {
       if (e.code !== 'EEXIST') throw e;
       const age = Date.now() - fs.statSync(LOCK_DIR).mtimeMs;
       if (age > 30 * 60 * 1000) { fs.rmSync(LOCK_DIR, { recursive: true, force: true }); continue; }
-      if (Date.now() - t0 > waitMs) throw new Error('WhatsApp занят другим запуском');
+      if (Date.now() - t0 > waitMs) throw new Error('WhatsApp is busy with another run');
       await new Promise((r) => setTimeout(r, 3000));
     }
   }

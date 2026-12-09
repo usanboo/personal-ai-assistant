@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Создать событие в Google Calendar по JSON-спецификации.
+"""Create a Google Calendar event from a JSON spec.
 
-Использование:
+Usage:
   python3 gcal_add.py '{"summary":"...","start":"2026-10-20T15:00:00","end":"2026-10-20T16:00:00","tz":"Europe/Berlin","location":"...","description":"..."}'
 
-Токен из gcal_token.json (авторизация — gcal_auth.py). Календарь: GCAL_ID или primary.
+Credentials: gcal_sa.json (service account). Calendar: GCAL_ID or primary.
 """
 import json
 import os

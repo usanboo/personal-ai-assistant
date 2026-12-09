@@ -1,15 +1,15 @@
 #!/usr/bin/env python3
-"""Watcher логина Claude Code на сервере.
+"""Watcher for the Claude Code login on the server.
 
-Раз в несколько часов (cron) делает пробный `claude -p` и, если видит, что
-подписочный логин протух (Failed to authenticate / OAuth session expired),
-шлёт владельцу в Telegram напоминание обновить токен. Пока логин жив — молчит.
+Every few hours (cron) it runs a test `claude -p` and, if it sees that
+the subscription login has expired (Failed to authenticate / OAuth session expired),
+sends the owner a Telegram reminder to renew the token. While the login works — silent.
 
-Запуск:
-  python3 auth_watch.py            # боевой: при протухании шлёт в Telegram
-  python3 auth_watch.py --dry-run  # только проверить и напечатать вердикт, НЕ слать
+Usage:
+  python3 auth_watch.py            # real: sends to Telegram when expired
+  python3 auth_watch.py --dry-run  # only check and print the verdict, DON'T send
 
-Чинится протухание так: ssh на сервер -> `claude setup-token` -> токен в .env.
+How to fix an expired login: ssh to the server -> `claude setup-token` -> token into .env.
 """
 import json
 import os
@@ -25,9 +25,9 @@ CLAUDE = (os.environ.get("CLAUDE_BIN") or shutil.which("claude")
           or os.path.expanduser("~/.local/bin/claude"))
 MODEL = "claude-sonnet-5-5"
 STATE = os.path.join(BOT_DIR, "auth_watch_state.json")
-CHECK_TIMEOUT = 120          # сек на пробный claude -p
-REALERT_EVERY = 24 * 3600    # пока сломано — повторный пинг не чаще раза в сутки
-# Специфичные маркеры ошибок авторизации (в обычном ответе на "ping" не встречаются).
+CHECK_TIMEOUT = 120          # seconds for the test claude -p
+REALERT_EVERY = 24 * 3600    # while broken — re-alert at most once a day
+# Specific auth error markers (they don't occur in a normal answer to "ping").
 AUTH_MARKERS = (
     "failed to authenticate", "oauth", "session expired",
     "could not be refreshed", "please run /login", "/login",
@@ -57,7 +57,7 @@ def tg_send(text):
     token = env.get("TELEGRAM_BOT_TOKEN") or env.get("TELEGRAM_TOKEN")
     chat = env.get("TELEGRAM_CHAT_ID") or env.get("OWNER_CHAT_ID")
     if not token or not chat:
-        print("tg: нет token/chat_id в .env", file=sys.stderr)
+        print("tg: no token/chat_id in .env", file=sys.stderr)
         return False
     data = urllib.parse.urlencode({"chat_id": chat, "text": text}).encode()
     url = "https://api.telegram.org/bot%s/sendMessage" % token
@@ -86,10 +86,10 @@ def write_state(st):
 
 
 def check_auth():
-    """Вернуть (status, detail): status = 'ok' | 'auth' | 'other'.
+    """Return (status, detail): status = 'ok' | 'auth' | 'other'.
 
-    'ok'    — логин жив; 'auth' — протух (надо алертить);
-    'other' — неопределённый сбой (таймаут/нехватка RAM/транзиент) — НЕ алертим.
+    'ok'    — login works; 'auth' — expired (alert);
+    'other' — unclear failure (timeout/low RAM/transient) — DON'T alert.
     """
     env = {**os.environ, "HOME": os.path.expanduser("~")}
     fenv = load_env()
@@ -121,25 +121,25 @@ def main():
 
     if status == "ok":
         if st.get("status") != "ok":
-            print("авторизация восстановлена")
+            print("authorization restored")
         write_state({"status": "ok", "last_alert": 0})
-        print("OK: логин жив (%s)" % detail)
+        print("OK: login works (%s)" % detail)
         return
 
     if status == "other":
-        # не авторизационный сбой — не паникуем, состояние не трогаем
-        print("неопределённо (%s) — пропускаю, не алертю" % detail)
+        # not an auth failure — don't panic, don't touch the state
+        print("unclear (%s) — skipping, no alert" % detail)
         return
 
     # status == "auth"
     msg = (
-        "⚠️ Claude на сервере: логин протух "
+        "⚠️ Claude on the server: the login expired "
         "(Failed to authenticate / OAuth expired).\n"
-        "Бот отвечать не будет, пока не обновишь.\n"
-        "Чинить: ssh на сервер → `claude setup-token` → токен в .env."
+        "The bot won't answer until you renew it.\n"
+        "Fix: ssh to the server → `claude setup-token` → token into .env."
     )
     if DRY:
-        print("DRY-RUN: обнаружено протухание логина. Отправил бы в Telegram:")
+        print("DRY-RUN: expired login detected. Would send to Telegram:")
         print(msg)
         return
 
@@ -148,12 +148,12 @@ def main():
     if (not was_broken) or due:
         if tg_send(msg):
             write_state({"status": "auth", "last_alert": now})
-            print("ALERT отправлен в Telegram")
+            print("ALERT sent to Telegram")
         else:
-            print("ALERT: не удалось отправить")
+            print("ALERT: sending failed")
     else:
         write_state({"status": "auth", "last_alert": st.get("last_alert", 0)})
-        print("уже сломано, повторный алерт пока не нужен (<24ч)")
+        print("already broken, no repeated alert needed yet (<24h)")
 
 
 if __name__ == "__main__":

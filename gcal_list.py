@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Список событий Google Calendar (чтобы находить/показывать/удалять).
+"""List Google Calendar events (to find/show/delete them).
 
-  python3 gcal_list.py [--days 14] [--query "текст"]
+  python3 gcal_list.py [--days 14] [--query "text"]
 
-Печатает JSON: события с id/summary/start/end/location. Календарь: GCAL_ID или primary.
-Токен из gcal_token.json (scope calendar.events).
+Prints JSON: events with id/summary/start/end/location. Calendar: GCAL_ID or primary.
+Credentials: gcal_sa.json (service account, scope calendar.events).
 """
 import argparse
 import json

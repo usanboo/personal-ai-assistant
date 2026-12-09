@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""Сроки сдачи из Moodle-курсов владельца — для дозора и бота.
+"""Deadlines from the owner's Moodle courses — for the watcher and the bot.
 
-  .venv-web/bin/python elearning_deadlines.py [--days 30] [--site all|<сайт из config.json>]
+  .venv-web/bin/python elearning_deadlines.py [--days 30] [--site all|<site from config.json>]
 
-Сайты и профили входа — config.json → moodle.sites.
-Берёт тот же список, что блок «Zeitleiste» в Moodle (core_calendar_get_action_events_by_timesort):
-только то, что ещё надо сделать — сданное Moodle сам убирает. Заодно продлевает сессии.
-JSON в stdout:
+Sites and login profiles — config.json → moodle.sites.
+Takes the same list as Moodle's «Timeline» block (core_calendar_get_action_events_by_timesort):
+only what still has to be done — Moodle removes submitted items itself. Also keeps the sessions alive.
+JSON on stdout:
   {"events": [{"site", "id", "name", "course", "due" (ISO), "type", "url"}],
-   "login_needed": ["uni", ...],      — профили, где вход истёк
+   "login_needed": ["uni", ...],      — profiles whose login expired
    "errors": {"site": "..."}}
 """
-import profile_cfg as profile  # личные настройки: config.json
+import profile_cfg as profile  # personal settings: config.json
 import argparse
 import fcntl
 import json
@@ -25,7 +25,7 @@ from playwright.sync_api import sync_playwright, Error as PWError
 
 from web import PROFILES_DIR, check_url, is_login_page, load_cookies, save_cookies
 
-# сайт -> (профиль, страница Moodle «Мои курсы»/дашборд)
+# site -> (profile, Moodle «My courses»/dashboard page)
 SITES = {k: (v["profile"], v["url"]) for k, v in profile.MOODLE_SITES.items()}
 
 FETCH_JS = r"""async ([from, to]) => {
@@ -112,7 +112,7 @@ def main():
                         except (PWError, RuntimeError) as e:
                             result["errors"][s] = str(e).splitlines()[0][:200]
                     if ok:
-                        save_cookies(ctx, pdir)  # продлённые сессии — на следующий раз
+                        save_cookies(ctx, pdir)  # refreshed sessions — for next time
                 finally:
                     ctx.close()
     print(json.dumps(result, ensure_ascii=False))

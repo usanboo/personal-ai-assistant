@@ -1,16 +1,16 @@
 #!/usr/bin/env python3
-"""Браузер для бота — только чтение.
+"""A browser for the bot — read-only.
 
-  web.py open URL [--profile P] [--offset N]   открыть страницу: текст + пронумерованные ссылки
-  web.py follow K [--profile P] [--offset N]   перейти по ссылке №K с последней открытой страницы
-  web.py more [--profile P] --offset N          следующая порция текста последней страницы
+  web.py open URL [--profile P] [--offset N]   open a page: text + numbered links
+  web.py follow K [--profile P] [--offset N]   follow link #K from the last opened page
+  web.py more [--profile P] --offset N          the next chunk of text of the last page
 
-Ничего не нажимает и не отправляет: только GET-переходы по адресам.
-Профиль (--profile) — сохранённый вход владельца (web_login.py); с профилем
-разрешены только домены этого профиля. Без профиля — чистый браузер без cookies.
-Ответ — JSON в stdout.
+Clicks nothing and submits nothing: only GET navigation to addresses.
+A profile (--profile) is the owner's saved login (web_login.py); with a profile
+only that profile's domains are allowed. Without a profile — a clean browser without cookies.
+Output — JSON on stdout.
 """
-import profile_cfg as profile  # личные настройки: config.json
+import profile_cfg as profile  # personal settings: config.json
 import argparse
 import fcntl
 import ipaddress
@@ -27,10 +27,10 @@ BASE = os.path.dirname(os.path.abspath(__file__))
 PROFILES_DIR = os.path.join(BASE, "browser_profiles")
 STATE_DIR = os.path.join(BASE, "browser_state")
 
-# Профиль -> (стартовая страница для входа, разрешённые домены по суффиксу)
+# Profile -> (start page for logging in, allowed domains by suffix)
 PROFILES = {k: (v["start"], v["domains"]) for k, v in profile.BROWSER_PROFILES.items()}
-# Сессионные cookies (вход в порталы часто держится только на них) браузер
-# стирает при закрытии — поэтому снимок cookies храним отдельно и подгружаем.
+# Session cookies (portal logins often rely on them alone) are erased by the browser
+# on close — so we keep a snapshot of the cookies separately and load it.
 COOKIES_FILE = "session_state.json"
 
 
@@ -55,8 +55,8 @@ def save_cookies(ctx, pdir):
 TEXT_LIMIT = 12000
 LINKS_LIMIT = 120
 TABLE_LIMIT = 10000
-# Таблицы по колонкам: каждой ячейке — заголовок колонки, над которой она стоит
-# (по положению на экране, так что rowspan/colspan не путают дни в расписании).
+# Tables by column: every cell gets the header of the column it stands under
+# (by on-screen position, so rowspan/colspan don't mix up the days in a timetable).
 TABLES_JS = r"""() => [...document.querySelectorAll('table')].slice(0, 5).map(t => {
   let hdr = null;
   for (const r of t.rows) {
@@ -76,7 +76,7 @@ TABLES_JS = r"""() => [...document.querySelectorAll('table')].slice(0, 5).map(t 
   }
   return out.length ? out : null;
 }).filter(Boolean)"""
-# Ссылки, которые меняют что-то на сервере, хотя это GET: выход, удаление, отписка…
+# Links that change something on the server even though they are GET: logout, delete, unsubscribe…
 DANGER_RE = re.compile(
     r"log\s*-?out|sign\s*-?out|abmeld|ausloggen|logoff|delete|l[öo]sch|remove|entfern|"
     r"unsubscri|abbestell|k[üu]ndig|storn|cancel|confirm|best[äa]tig|zur[üu]ckzieh|"
@@ -93,26 +93,26 @@ def out(obj, code=0):
 def host_ok(host, profile):
     host = (host or "").lower().rstrip(".")
     if not host or host == "localhost" or host.endswith(".local") or host.endswith(".localhost"):
-        return False, "локальные адреса запрещены"
+        return False, "local addresses are not allowed"
     try:
         addrs = {ai[4][0] for ai in socket.getaddrinfo(host, None)}
     except OSError:
-        return False, "домен не резолвится"
+        return False, "domain does not resolve"
     for a in addrs:
         ip = ipaddress.ip_address(a.split("%")[0])
         if ip.is_private or ip.is_loopback or ip.is_link_local or ip.is_reserved or ip.is_multicast:
-            return False, "адрес во внутренней сети"
+            return False, "address in a private network"
     if profile:
         allowed = PROFILES[profile][1]
         if not any(host == d or host.endswith("." + d) for d in allowed):
-            return False, f"с профилем {profile} разрешены только {', '.join(allowed)}"
+            return False, f"with profile {profile} only {', '.join(allowed)} are allowed"
     return True, ""
 
 
 def check_url(url, profile):
     p = urlparse(url)
     if p.scheme not in ("http", "https"):
-        return "разрешены только http(s)"
+        return "only http(s) is allowed"
     ok, why = host_ok(p.hostname, profile)
     return None if ok else why
 
@@ -138,17 +138,17 @@ def load_state(profile):
         with open(state_path(profile), encoding="utf-8") as f:
             return json.load(f)
     except (OSError, ValueError):
-        out({"error": "нет последней страницы — сначала open URL"}, 1)
+        out({"error": "no last page — open a URL first"}, 1)
 
 
 def render(url, profile):
-    """Открыть URL, вернуть (итоговый url, title, text, links)."""
+    """Open a URL, return (final url, title, text, links)."""
     lock = None
     with sync_playwright() as pw:
         if profile:
             pdir = os.path.join(PROFILES_DIR, profile)
             if not os.path.isdir(pdir):
-                out({"error": f"профиль {profile} не создан — владелец должен войти через web_login.py {profile}"}, 1)
+                out({"error": f"profile {profile} doesn't exist — the owner must log in with web_login.py {profile}"}, 1)
             lock = open(os.path.join(PROFILES_DIR, f".{profile}.lock"), "w")
             fcntl.flock(lock, fcntl.LOCK_EX)
             ctx = pw.chromium.launch_persistent_context(pdir, headless=True, channel="chromium")
@@ -172,7 +172,7 @@ def render(url, profile):
             )
             tables = page.evaluate(TABLES_JS)
             if profile and not check_url(final, profile) and not is_login_page(final):
-                save_cookies(ctx, pdir)  # продлённая сессия — на следующий раз
+                save_cookies(ctx, pdir)  # refreshed session — for next time
         finally:
             ctx.close()
             if lock:
@@ -185,7 +185,7 @@ def render(url, profile):
         if absu in seen or urlparse(absu).scheme not in ("http", "https"):
             continue
         seen.add(absu)
-        links.append({"k": len(links) + 1, "text": re.sub(r"\s+", " ", t) or "(без текста)", "url": absu})
+        links.append({"k": len(links) + 1, "text": re.sub(r"\s+", " ", t) or "(no text)", "url": absu})
         if len(links) >= LINKS_LIMIT:
             break
     text = re.sub(r"\n\s*\n+", "\n\n", text).strip()
@@ -238,13 +238,13 @@ def main():
                 raise IndexError
             link = st["links"][k - 1]
         except (TypeError, ValueError, IndexError):
-            out({"error": "нет ссылки с таким номером"}, 1)
+            out({"error": "no link with that number"}, 1)
         if DANGER_RE.search(link["text"]) or DANGER_RE.search(link["url"]):
-            out({"error": "ссылка похожа на действие (выход, удаление, отписка, запись, подтверждение) — не перехожу; спроси владельца", "link": link}, 1)
+            out({"error": "the link looks like an action (logout, delete, unsubscribe, sign-up, confirmation) — not following it; ask the owner", "link": link}, 1)
         url = link["url"]
     else:
         if not a.arg:
-            out({"error": "нужен URL"}, 1)
+            out({"error": "a URL is required"}, 1)
         url = a.arg
 
     why = check_url(url, prof)
@@ -253,13 +253,13 @@ def main():
     try:
         final, title, text, links, table_view = render(url, prof)
     except PWError as e:
-        out({"error": "браузер: " + str(e).splitlines()[0][:300], "url": url}, 1)
+        out({"error": "browser: " + str(e).splitlines()[0][:300], "url": url}, 1)
     if prof and check_url(final, prof):
-        # сервер увёл на чужой домен — чаще всего это страница входа (сессия истекла)
-        out({"error": "сессия, похоже, истекла: портал увёл на " + str(urlparse(final).hostname)
-             + " — владельцу нужно заново войти: web_login.py " + prof, "url": final}, 1)
+        # the server redirected to another domain — usually a login page (session expired)
+        out({"error": "the session seems to have expired: the portal redirected to " + str(urlparse(final).hostname)
+             + " — the owner needs to log in again: web_login.py " + prof, "url": final}, 1)
     if prof and is_login_page(final):
-        out({"error": "сессия истекла: портал показывает страницу входа — владельцу нужно заново войти: web_login.py " + prof,
+        out({"error": "session expired: the portal shows a login page — the owner needs to log in again: web_login.py " + prof,
              "url": final}, 1)
     respond(prof, final, title, text, links, max(0, a.offset), table_view)
 
