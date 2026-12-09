@@ -1,10 +1,28 @@
-# secrets and generated files — never commit these
+# secrets — NEVER commit
 .env
+config.json
+gcal_sa.json
+tg_user.env
+tg_user.session*
+wa_session/
+browser_profiles/
+browser_state/
+# runtime state and journals (contain your mail and chats)
 session_id
-gcal_client.json
-gcal_token.json
-cron.log
-
-# python
+*_state.json
+dozor_state.json
+tg_state.json
+actions.json
+reminders.json
+life_deadlines.json
+work/tg_files/
+work/*.md
+work/.claude/settings.json
+*.json.lock
+*.json.tmp
+.wa.lock/
+.tg_user.lock
+*.log
 __pycache__/
-*.pyc
+.venv*/
+wa/node_modules/

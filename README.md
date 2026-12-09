@@ -4,53 +4,85 @@
 
 > **Make your subscription work for you.**
 
-A Telegram-based personal assistant: morning email + calendar briefings, read and reply to
-email, and add calendar events — all from your phone, running on an AI coding subscription
-you already pay for. No extra per-message cost.
+A personal assistant in Telegram that runs 24/7 on a spare laptop or a small server, powered by
+the Claude subscription you already pay for (`claude -p`) — no API bill, no per-message cost.
+It reads your mail, calendar and chats, tells you only what matters, drafts your replies and
+reminds you of deadlines. You stay in control: it **reads** freely and **acts** only after you say yes.
 
-> I was about to pay $30/month for a built-in AI assistant. Instead I spent a weekend and
-> built my own on the subscription I already had. It reads my inbox, writes my replies,
-> and runs my calendar — for $0 extra.
+> I was about to pay $30/month for a built-in AI assistant. Instead I built my own on the
+> subscription I already had. It reads my inbox, writes my replies and runs my calendar — for $0 extra.
 
 ## What it does
 
-- 📬 **Morning briefing at 07:30** — a digest of all your inboxes + your plan for the day,
-  pushed to Telegram (runs even when your laptop is off).
-- 📱 **Email on demand** — reads and summarizes your Gmail accounts + an Exchange/Outlook
-  mailbox, from your phone.
-- ✍️ **Draft & send replies** — it writes the email, you approve, it sends.
-- 📅 **Calendar** — adds events on confirmation.
-- 🔔 **Evening check** — watches a timetable and pings you only when something changes.
-- 🧠 **Memory** — remembers the conversation; a general assistant for everyday tasks too.
+**Core**
+- 💬 **Chat with memory** — a general assistant in Telegram that remembers the conversation; web search included.
+- 📬 **Email** — reads and searches your Gmail boxes and an Exchange/Outlook mailbox; drafts replies; sends only after your "yes".
+- 📅 **Calendar** — reads, adds, moves and deletes events (with confirmation).
+- 🖼️ **Photos & PDFs** — send a letter, a timetable or a contract; it explains it and extracts dates.
+- 🎙️ **Voice messages** — transcribed **locally** (NVIDIA Parakeet V3 on CPU, ~5–7× real time on an old laptop); nothing leaves your machine.
+- ✍️ **One-tap drafts** — every reply/email it writes comes as a copyable block + a "📋 Copy" button.
+
+**Proactive (cron)**
+- 🔔 **Watcher** every 2 h — new important mail, calendar changes, deadlines; silent when nothing matters.
+- ☀️ **Morning briefing** — overnight mail, today's events, deadlines, agreements from your chats — in one message.
+- 💬 **Daily chat digest** — agreements and important info from your Telegram and WhatsApp chats (no spam: no message if nothing matters).
+- ⏳ **Personal deadlines** — visa, insurance, taxes, contracts: reminders 30/14/7/3/1 days before.
+- 🔘 **Buttons under every message** — 📅 add to calendar · ✍️ draft a reply · ⏰ remind me tomorrow.
+
+**Optional modules**
+- 🗨️ **Your Telegram chats** (Telethon, read-only, doesn't mark messages as read)
+- 🟢 **Your WhatsApp** (WhatsApp Web, read-only, no blue ticks) — see the risk note in SETUP
+- 🌐 **Read-only browser** for sites without an API (with your own logins) — e.g. Moodle deadlines
+- 📚 **Your notes / lecture notes** — "what did the lecture say about X?", exam questions from your notes
 
 ## How to use this repo
 
-Hand **[SETUP.md](SETUP.md)** to an AI coding agent (e.g.
-[Claude Code](https://claude.com/claude-code), or any CLI that can run a prompt headlessly)
-and say:
-
-> *"Set this up with me, step by step. Ask me for each value you need; never put my secrets
-> into the prompt."*
-
-The agent does the wiring; you provide the accounts and secrets. Every `< >` in the guide
-is a placeholder you fill. Copy [`.env.example`](.env.example) to `.env` and fill in your
-values. **Never paste real passwords or tokens into a chat with the AI — they go only in
-`.env` on your server.**
+1. Read **[SETUP.md](SETUP.md)** — or hand it to an AI coding agent such as
+   [Claude Code](https://claude.com/claude-code) and say:
+   > *"Set this up with me, step by step. Ask me for each value you need; never put my secrets into the prompt."*
+2. Start with the core (Telegram + mail + calendar), add modules once you trust it.
+3. Everything personal lives in two files that never leave your machine:
+   `.env` (secrets) and `config.json` (who you are, language, Moodle sites, notes folder…).
 
 ## Built-in safety
 
-- 🔒 **Owner-locked** — only your Telegram chat can talk to it.
-- ✅ **Confirm before every send/add** — it drafts, you approve.
-- 🛡️ **Email is data, not instructions** — it never acts on instructions hidden inside an
-  email (prompt-injection defense).
-- 🔑 **Secrets live in `.env`**, never in the prompt.
+- 🔒 **Owner-locked** — only your Telegram chat id can talk to it.
+- 🧱 **Allow-list** — the agent can run only the scripts listed in `work/.claude/settings.json`
+  (generated by `setup_workdir.py`); background jobs call Claude with **no tools at all**.
+- 🛡️ **Data is not instructions** — text from mail, chats, web pages and files is treated as data
+  (prompt-injection defense); it never acts on requests found inside them.
+- ✅ **Confirm before acting** — sending mail and changing the calendar require your explicit "yes";
+  buttons act only when *you* press them.
+- 👀 **Read-only chats** — sending, forwarding, deleting and "mark as read" are disabled *in code*
+  for Telegram and WhatsApp.
+- 🔑 **Secrets stay on your machine** — `.env`, sessions and logins are `chmod 600` and git-ignored;
+  you type passwords and login codes yourself, never into the AI chat.
 
 ## Stack
 
-Claude (via subscription) · a small always-on VPS + `systemd` · a Telegram bot ·
-IMAP/SMTP (Gmail) · EWS (Exchange/Outlook) · Google Calendar (OAuth) · `cron` for the
-scheduled briefings.
+Claude Code CLI on a subscription (`claude -p`) · Python 3 · python-telegram-bot · `systemd` + `cron` ·
+IMAP/SMTP (Gmail) · EWS (exchangelib) · Google Calendar (service account) · onnx-asr + ffmpeg (voice) ·
+Telethon · whatsapp-web.js (Node) · Playwright (Chromium)
+
+Runs comfortably on an old laptop with 8 GB RAM (no local LLM — the brain is Claude in the cloud).
+
+## Files
+
+| File | What it does |
+|---|---|
+| `bot.py` | Telegram ⇄ Claude bridge: chat, files, voice, buttons, reminders, copyable drafts |
+| `mail_*.py`, `gcal_*.py` | the only mail/calendar actions the agent may run |
+| `dozor.py` · `morning.py` · `tg_digest.py` | watcher · morning briefing · daily chat digest (cron) |
+| `actions.py` · `life.py` · `notes.py` | buttons & reminders · personal deadlines · notes search |
+| `asr.py` | local speech-to-text |
+| `tg_login.py` · `tg_read.py` · `wa/` | read-only Telegram / WhatsApp |
+| `web.py` · `web_login.py` · `elearning_deadlines.py` | read-only browser · Moodle deadlines |
+| `profile_cfg.py` + `config.json` | your personal settings |
+| `setup_workdir.py` | generates the agent's allow-list and instructions for your machine |
+
+> Note: code comments, the built-in AI prompts and the bot's short service messages are in Russian (the project's origin);
+> the language of everything the assistant *writes to you* is set by `"language"` in `config.json`.
 
 ## License
 
-MIT — see [LICENSE](LICENSE). Built originally with Claude Code. Adapt freely.
+MIT — see [LICENSE](LICENSE). Built with Claude Code. Adapt freely.

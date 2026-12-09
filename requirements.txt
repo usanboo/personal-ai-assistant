@@ -1,0 +1,4 @@
+python-telegram-bot>=22
+exchangelib>=5        # only if you use an Exchange/EWS mailbox
+google-auth>=2
+google-api-python-client>=2

@@ -1,0 +1,19 @@
+# sudo cp deploy/assistant.service.example /etc/systemd/system/assistant.service
+# Replace YOURUSER, then: sudo systemctl daemon-reload && sudo systemctl enable --now assistant
+[Unit]
+Description=Personal AI assistant (Telegram <-> Claude Code)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=YOURUSER
+WorkingDirectory=/home/YOURUSER/assistant
+Environment=HOME=/home/YOURUSER
+Environment=PYTHONUNBUFFERED=1
+ExecStart=/usr/bin/python3 /home/YOURUSER/assistant/bot.py
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

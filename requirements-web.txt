@@ -1,0 +1,1 @@
+playwright>=1.50          # read-only browser for sites without an API (Moodle etc.)

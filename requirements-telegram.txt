@@ -1,0 +1,1 @@
+telethon>=1.40            # read your own Telegram chats (read-only)

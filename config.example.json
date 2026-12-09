@@ -1,0 +1,15 @@
+{
+  "owner": "Alex, computer science student in Berlin, works part-time as a barista",
+  "language": "English",
+  "notes_dir": "~/notes",
+  "schedule_url": "",
+  "moodle": {
+    "sites": {
+      "uni": {"profile": "uni", "url": "https://moodle.example.edu/my/"}
+    },
+    "courses": ["Algorithms", "Statistics"]
+  },
+  "browser_profiles": {
+    "uni": {"start": "https://moodle.example.edu/login/index.php", "domains": ["example.edu"]}
+  }
+}
