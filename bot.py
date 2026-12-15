@@ -19,6 +19,7 @@ import logging
 import os
 import shutil
 import re
+import signal
 import time
 
 from datetime import datetime, timedelta
@@ -118,12 +119,33 @@ def _allowed_args():
     return ["--allowedTools", *allow] if allow else []
 
 
+async def _communicate(proc, timeout):
+    """communicate() with a time limit. On timeout, stops the process together with every
+    command it started (its process group), so nothing keeps running unseen in the background.
+    The process must be started with start_new_session=True."""
+    try:
+        return await asyncio.wait_for(proc.communicate(), timeout=timeout)
+    except asyncio.TimeoutError:
+        log.warning("process %s ran past %s s - stopping its group", proc.pid, timeout)
+        for sig, grace in ((signal.SIGTERM, 5), (signal.SIGKILL, 5)):
+            try:
+                os.killpg(proc.pid, sig)
+            except ProcessLookupError:
+                break
+            try:
+                await asyncio.wait_for(proc.wait(), timeout=grace)
+                break
+            except asyncio.TimeoutError:
+                continue
+        raise
+
+
 async def _call(args):
     env = {**os.environ, "HOME": os.path.expanduser("~")}
     proc = await asyncio.create_subprocess_exec(
-        *args, cwd=WORKDIR,
+        *args, cwd=WORKDIR, start_new_session=True,
         stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, env=env)
-    out, err = await asyncio.wait_for(proc.communicate(), timeout=TIMEOUT)
+    out, err = await _communicate(proc, TIMEOUT)
     return proc.returncode, out.decode("utf-8", "replace"), err.decode("utf-8", "replace")
 
 
@@ -187,7 +209,7 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             reply = await run_claude(text)
         except asyncio.TimeoutError:
-            reply = "Claude didn't answer within 5 minutes. Try a shorter request or again."
+            reply = "Claude ran past 5 minutes and was stopped (what it started may be only partly done). Try a shorter request or again."
         except Exception as e:  # noqa: BLE001
             log.exception("claude call failed")
             reply = f"Error: {type(e).__name__}: {e}"
@@ -239,7 +261,7 @@ async def on_media(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             reply = await run_claude(prompt)
         except asyncio.TimeoutError:
-            reply = "Claude couldn't read the file within 5 minutes. Try a smaller file or again."
+            reply = "Claude ran past 5 minutes on the file and was stopped. Try a smaller file or again."
         except Exception as e:  # noqa: BLE001
             log.exception("claude media call failed")
             reply = f"Error: {type(e).__name__}: {e}"
@@ -249,13 +271,11 @@ async def on_media(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 async def transcribe(path: str) -> dict:
     async with _asr_lock:
         proc = await asyncio.create_subprocess_exec(
-            ASR_PY, ASR_SCRIPT, path, cwd=BOT_DIR,
+            ASR_PY, ASR_SCRIPT, path, cwd=BOT_DIR, start_new_session=True,
             stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE)
         try:
-            out, err = await asyncio.wait_for(proc.communicate(), timeout=ASR_TIMEOUT)
+            out, err = await _communicate(proc, ASR_TIMEOUT)
         except asyncio.TimeoutError:
-            proc.kill()
-            await proc.wait()
             return {"error": "transcription took longer than 10 minutes"}
     lines = out.decode("utf-8", "replace").strip().splitlines()
     try:
@@ -332,7 +352,7 @@ async def on_voice(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
         try:
             reply = await run_claude(prompt)
         except asyncio.TimeoutError:
-            reply = "Claude didn't answer within 5 minutes. Try again."
+            reply = "Claude ran past 5 minutes and was stopped (what it started may be only partly done). Try again."
         except Exception as e:  # noqa: BLE001
             log.exception("claude voice call failed")
             reply = f"Error: {type(e).__name__}: {e}"
@@ -392,8 +412,9 @@ async def on_button(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
             spec["description"] = a["note"] + "\n(added by the assistant via a button)"
         proc = await asyncio.create_subprocess_exec(
             "python3", os.path.join(BOT_DIR, "gcal_add.py"), json.dumps(spec, ensure_ascii=False),
-            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=BOT_DIR)
-        out, err = await asyncio.wait_for(proc.communicate(), timeout=60)
+            stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.PIPE, cwd=BOT_DIR,
+            start_new_session=True)
+        out, err = await _communicate(proc, 60)
         if proc.returncode:
             log.warning("gcal_add failed: %s", err.decode("utf-8", "replace")[-300:])
             await q.answer("Couldn't add it to the calendar", show_alert=True)
