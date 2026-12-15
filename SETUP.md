@@ -37,7 +37,8 @@ cp config.example.json config.json && chmod 600 config.json
 `config.json`:
 - `owner` — one line about you (used in every prompt): who you are, city, study/work.
 - `language` — language of all messages the assistant writes to you.
-- `notes_dir`, `schedule_url`, `moodle`, `browser_profiles` — only for the optional modules (leave as is otherwise).
+- `memory_file` — the bot's long-term memory note (created by you, can be empty; the bot fills it).
+- `notes_dir`, `assistant_dir`, `schedule_url`, `moodle`, `browser_profiles` — only for the optional modules (leave as is otherwise).
 
 **Gmail:** Google Account → Security → App passwords → 16 letters → `GMAIL_MAIN_PASS` (IMAP must be on).
 **Exchange (optional):** `EWS_USER`, `EWS_PASSWORD`, `EWS_ADDRESS`, `EWS_SERVER` (e.g. `mail.example.edu`).
@@ -66,7 +67,12 @@ sudo nano /etc/systemd/system/assistant.service      # replace YOURUSER
 sudo systemctl daemon-reload && sudo systemctl enable --now assistant
 journalctl -u assistant -f
 ```
-Write to the bot: "what's in my inbox?", "what do I have tomorrow?".
+Write to the bot: "what's in my inbox?", "what do I have tomorrow?". `/status` shows every part at a glance.
+
+**Memory:** create the note from `memory_file` (e.g. `mkdir -p ~/notes/Assistant && touch ~/notes/Assistant/Memory.md`).
+The bot adds facts to it when it learns something lasting or you say "remember…"; you can edit it any time.
+**Models:** everyday chat runs on Sonnet; documents, letters, official topics, long messages and "think…" go to Opus
+(`CLAUDE_OPUS_MODEL` in `.env` to change it). Opus uses your subscription's limits faster.
 
 ## 7. Proactive jobs (cron)
 ```bash
@@ -74,6 +80,7 @@ crontab -e      # paste the lines you want from deploy/crontab.example
 python3 dozor.py --init     # remember the current state silently (first run)
 python3 dozor.py --probe    # dry run: shows what it would send
 python3 morning.py --probe
+python3 weekly.py --probe
 ```
 Make sure the machine's time zone is yours (`timedatectl set-timezone Europe/Berlin`).
 
@@ -113,6 +120,16 @@ cd .. && python3 setup_workdir.py
 ```
 Reading never opens chats, so no blue ticks. The phone must be online at least every 14 days.
 
+### 📄 Documents: read Word/Excel/PowerPoint, make PDF/Word
+```bash
+sudo apt install -y libreoffice-writer libreoffice-calc libreoffice-impress fonts-noto-core
+python3 -m venv .venv-web && .venv-web/bin/pip install -r requirements-web.txt
+.venv-web/bin/playwright install chromium && sudo .venv-web/bin/playwright install-deps
+python3 setup_workdir.py
+```
+Send the bot a .docx/.xlsx/.pptx and ask about it; ask "make this a PDF" or "as a Word file" — it sends the file back.
+Files it makes or saves live in `work/files/` (the only folder it may write to); cron cleans it after 14 days.
+
 ### 🌐 Read-only browser & Moodle deadlines
 1. Install `.venv-web` + Chromium as above.
 2. In `config.json` add a profile to `browser_profiles` (start page + allowed domains) and,
@@ -120,6 +137,7 @@ Reading never opens chats, so no blue ticks. The phone must be online at least e
 3. At the machine's screen (needs a desktop session): `.venv-web/bin/python web_login.py <profile>` —
    log in yourself, the session is saved.
 4. `python3 setup_workdir.py`; test: `.venv-web/bin/python elearning_deadlines.py --days 30`.
+5. "Save this page and send it to me" — `web.py save` keeps a file as is or prints a page to PDF.
 The browser only reads: no forms, no clicks on things that change something, private IPs blocked,
 other domains blocked per profile.
 
@@ -127,10 +145,23 @@ other domains blocked per profile.
 Put markdown notes into `notes_dir` (default `~/notes`) — e.g. sync your Obsidian vault with
 Syncthing, `rsync`/`scp` from another computer, or a git repo. Then ask the bot about them.
 
+**Obsidian via Google Drive (optional):** `deploy/notes_pull.sh.example` keeps the vault on the machine with rclone
+every 15 minutes and sends the assistant's folder (`assistant_dir`) back. Create the notes `Deadlines.md`,
+`Agreements.md`, `Chat digest.md` there — `vault_export.py` fills them below a marker; your text above it is kept.
+
+### 🖥️ Ask the assistant from Claude Code on your PC
+With SSH key access to the machine (ideally via Tailscale), on your PC:
+```bash
+# set ASSISTANT_SSH=you@<machine>  (and ASSISTANT_DIR if not ~/assistant), then:
+claude mcp add --scope user assistant -- python /path/to/remote/assistant-mcp-server.py
+```
+Claude Code sessions get `ask_assistant` and `assistant_status`. Questions run READ-ONLY (no sending, no calendar
+changes, no file writes) in a separate conversation and are logged to `ask.log`.
+
 ---
 
 ## Safety checklist (do not skip)
-- [ ] `.env`, `config.json`, `gcal_sa.json`, `tg_user.*`, `wa_session/`, `browser_profiles/` are `chmod 600/700`
+- [ ] `.env`, `config.json`, `gcal_sa.json`, `tg_user.*`, `wa_session/`, `browser_profiles/`, `rclone.conf` are `chmod 600/700`
       and listed in `.gitignore` — never commit them.
 - [ ] `OWNER_CHAT_ID` is set (otherwise anyone who finds the bot could talk to it).
 - [ ] You tested read-only first; you send mail only after reading the draft.

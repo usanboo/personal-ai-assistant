@@ -16,6 +16,9 @@ actions.json
 reminders.json
 life_deadlines.json
 work/tg_files/
+work/files/
+ask.log
+notes_pull.sh
 work/*.md
 work/.claude/settings.json
 *.json.lock

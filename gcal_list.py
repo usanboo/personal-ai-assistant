@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """List Google Calendar events (to find/show/delete them).
 
-  python3 gcal_list.py [--days 14] [--query "text"]
+  python3 gcal_list.py [--days 14] [--past 0] [--query "text"]   (--past N — start N days ago)
 
 Prints JSON: events with id/summary/start/end/location. Calendar: GCAL_ID or primary.
 Credentials: gcal_sa.json (service account, scope calendar.events).
@@ -24,12 +24,13 @@ CAL = os.environ.get("GCAL_ID", "primary")
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--days", type=int, default=14)
+    ap.add_argument("--past", type=int, default=0, help="start N days ago (past events)")
     ap.add_argument("--query", default=None)
     args = ap.parse_args()
     creds = service_account.Credentials.from_service_account_file(os.path.join(BOT_DIR, "gcal_sa.json"), scopes=SCOPES)
     svc = build("calendar", "v3", credentials=creds, cache_discovery=False)
     now = datetime.now(timezone.utc)
-    params = dict(calendarId=CAL, timeMin=now.isoformat(),
+    params = dict(calendarId=CAL, timeMin=(now - timedelta(days=args.past)).isoformat(),
                   timeMax=(now + timedelta(days=args.days)).isoformat(),
                   singleEvents=True, orderBy="startTime", maxResults=50)
     if args.query:

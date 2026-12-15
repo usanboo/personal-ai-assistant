@@ -3,9 +3,15 @@
 0 8-22/2 * * * cd $HOME/assistant && /usr/bin/python3 dozor.py >> dozor.log 2>&1
 # Morning briefing
 30 7 * * * cd $HOME/assistant && /usr/bin/python3 morning.py >> morning.log 2>&1
+# Weekly review (Sunday evening)
+0 18 * * 0 cd $HOME/assistant && /usr/bin/python3 weekly.py >> weekly.log 2>&1
 # Daily chat digest (Telegram + WhatsApp, only agreements and important things) — optional
 0 20 * * * cd $HOME/assistant && .venv-tg/bin/python tg_digest.py >> tg_digest.log 2>&1
 # Claude login watcher — pings you in Telegram if the subscription token expired
 17 */6 * * * cd $HOME/assistant && /usr/bin/python3 auth_watch.py >> auth_watch.log 2>&1
 # Keep Moodle sessions alive at night (only if you use Moodle)
 # 30 0-6/2 * * * cd $HOME/assistant && .venv-web/bin/python elearning_deadlines.py --days 1 > /dev/null 2>> moodle_keepalive.log
+# Notes folder sync + the assistant's notes (optional, see deploy/notes_pull.sh.example)
+# */15 * * * * $HOME/assistant/notes_pull.sh >> $HOME/assistant/notes_pull.log 2>&1
+# Clean the bot's own files folder (older than 14 days)
+20 4 * * * find $HOME/assistant/work/files -type f -mtime +14 -delete

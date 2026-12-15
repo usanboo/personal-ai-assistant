@@ -2,14 +2,27 @@
   "owner": "Alex, computer science student in Berlin, works part-time as a barista",
   "language": "English",
   "notes_dir": "~/notes",
+  "assistant_dir": "~/notes/Assistant",
+  "memory_file": "~/notes/Assistant/Memory.md",
   "schedule_url": "",
   "moodle": {
     "sites": {
-      "uni": {"profile": "uni", "url": "https://moodle.example.edu/my/"}
+      "uni": {
+        "profile": "uni",
+        "url": "https://moodle.example.edu/my/"
+      }
     },
-    "courses": ["Algorithms", "Statistics"]
+    "courses": [
+      "Algorithms",
+      "Statistics"
+    ]
   },
   "browser_profiles": {
-    "uni": {"start": "https://moodle.example.edu/login/index.php", "domains": ["example.edu"]}
+    "uni": {
+      "start": "https://moodle.example.edu/login/index.php",
+      "domains": [
+        "example.edu"
+      ]
+    }
   }
 }

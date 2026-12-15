@@ -126,11 +126,31 @@ def _gmail_creds(box):
     raise SystemExit(f"no credentials for mailbox {box}: set {names} in the bot's .env")
 
 
+# Which folder to read: "inbox" or "sent". mail_read.py --folder changes it.
+FOLDER = "inbox"
+
+
+def set_folder(folder):
+    global FOLDER
+    FOLDER = folder
+
+
+def _gmail_sent_folder(imap):
+    """The sent folder by its \\Sent flag (its name depends on the mailbox language)."""
+    _, rows = imap.list()
+    for raw in rows or []:
+        line = raw.decode("utf-8", "replace") if isinstance(raw, bytes) else str(raw)
+        if "\\Sent" in line:
+            name = line.rsplit(' "/" ', 1)[-1].strip()
+            return name if name.startswith('"') else f'"{name}"'
+    return '"[Gmail]/Sent Mail"'
+
+
 def _imap(box):
     user, pwd = _gmail_creds(box)
     imap = imaplib.IMAP4_SSL("imap.gmail.com", 993)
     imap.login(user, pwd)
-    imap.select("INBOX", readonly=True)
+    imap.select(_gmail_sent_folder(imap) if FOLDER == "sent" else "INBOX", readonly=True)
     return imap
 
 
@@ -383,14 +403,19 @@ def _ews_summary(item):
     text = _ews_text(item)
     rec = _ews_meta(item)
     rec["snippet"] = text[:SNIPPET]
+    rec.setdefault("to", ", ".join(_mb(m) for m in (getattr(item, "to_recipients", None) or [])))
     rec["truncated"] = len(text) > SNIPPET
     rec["attachments"] = len(_ews_files(item))
     return rec
 
 
+def _ews_folder(acc):
+    return acc.sent if FOLDER == "sent" else acc.inbox
+
+
 def ews_list(n=10):
     acc = _ews_account()
-    return [_ews_summary(it) for it in acc.inbox.all().order_by("-datetime_received")[:n]]
+    return [_ews_summary(it) for it in _ews_folder(acc).all().order_by("-datetime_received")[:n]]
 
 
 def ews_search(query, n=10):
@@ -399,16 +424,16 @@ def ews_search(query, n=10):
     from exchangelib import Q
     acc = _ews_account()
     try:
-        items = list(acc.inbox.filter(query).order_by("-datetime_received")[:n])
+        items = list(_ews_folder(acc).filter(query).order_by("-datetime_received")[:n])
     except Exception:
-        items = list(acc.inbox.filter(Q(subject__icontains=query))
+        items = list(_ews_folder(acc).filter(Q(subject__icontains=query))
                      .order_by("-datetime_received")[:n])
     return [_ews_summary(it) for it in items]
 
 
 def _ews_item(acc, item_id):
     try:
-        return acc.inbox.get(id=item_id)
+        return _ews_folder(acc).get(id=item_id)
     except Exception as e:  # noqa: BLE001
         raise SystemExit(f"EWS email not found: {type(e).__name__}")
 

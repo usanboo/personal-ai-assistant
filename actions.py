@@ -19,8 +19,11 @@ import json
 import os
 import secrets
 import sys
+import urllib.error
 import urllib.parse
 import urllib.request
+
+import tgfmt  # Markdown → Telegram HTML
 from datetime import datetime, timedelta
 
 BOT_DIR = os.path.dirname(os.path.abspath(__file__))
@@ -162,13 +165,24 @@ def send(text, acts=None):
     chat = os.environ.get("OWNER_CHAT_ID") or os.environ.get("TELEGRAM_CHAT_ID")
     if not token or not chat:
         raise RuntimeError("no TELEGRAM_TOKEN/OWNER_CHAT_ID in .env")
-    payload = {"chat_id": chat, "text": text[:4000]}
     kb = keyboard(register(acts)) if acts else None
-    if kb:
-        payload["reply_markup"] = json.dumps(kb, ensure_ascii=False)
+    parts = tgfmt.chunks(text) or [text]
+    for n, part in enumerate(parts):
+        payload = {"chat_id": chat}
+        if kb and n == len(parts) - 1:  # buttons go under the last piece
+            payload["reply_markup"] = json.dumps(kb, ensure_ascii=False)
+        try:
+            _post(token, {**payload, "text": tgfmt.md_to_html(part), "parse_mode": "HTML"})
+        except urllib.error.HTTPError as e:
+            if e.code != 400:
+                raise
+            _post(token, {**payload, "text": part[:4000]})  # markup rejected — send without it
+
+
+def _post(token, payload):
     data = urllib.parse.urlencode(payload).encode()
     with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage",
-                                data=data, timeout=30) as r:
+                                data=data, timeout=30) as r:  # never print the URL with the token
         if r.status != 200:
             raise RuntimeError(f"telegram HTTP {r.status}")
 

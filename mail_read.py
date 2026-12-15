@@ -29,8 +29,11 @@ def main():
     ap.add_argument("--search", help="search query")
     ap.add_argument("--id", help="uid (Gmail) or item_id (ews) — the full email")
     ap.add_argument("--attach", type=int, help="with --id: save the attachment with this index")
+    ap.add_argument("--folder", choices=["inbox", "sent"], default="inbox",
+                    help="inbox (default) or sent; an --id from sent must be opened with --folder sent too")
     args = ap.parse_args()
     ews = args.box == "ews"
+    mc.set_folder(args.folder)
 
     if args.attach is not None:
         if not args.id:
@@ -46,7 +49,7 @@ def main():
                     else mc.gmail_search(args.box, args.search, args.n))
         else:
             msgs = mc.ews_list(args.n) if ews else mc.gmail_list(args.box, args.n)
-        out = {"box": args.box, "count": len(msgs), "messages": msgs}
+        out = {"box": args.box, "folder": args.folder, "count": len(msgs), "messages": msgs}
     print(json.dumps(out, ensure_ascii=False, indent=2))
 
 

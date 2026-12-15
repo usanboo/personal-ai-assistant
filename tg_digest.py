@@ -191,15 +191,9 @@ def ask_claude(chats):
 
 
 def tg_send(text):
-    token = os.environ.get("TELEGRAM_TOKEN")
-    chat = os.environ.get("OWNER_CHAT_ID")
-    if not token or not chat:
-        raise RuntimeError("no TELEGRAM_TOKEN/OWNER_CHAT_ID in .env")
-    data = urllib.parse.urlencode({"chat_id": chat, "text": text[:4000]}).encode()
-    with urllib.request.urlopen(f"https://api.telegram.org/bot{token}/sendMessage",
-                                data=data, timeout=30) as r:  # never print the URL with the token
-        if r.status != 200:
-            raise RuntimeError(f"telegram HTTP {r.status}")
+    actions.send(text)
+
+
 
 
 def journal(stamp, text):

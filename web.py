@@ -4,6 +4,7 @@
   web.py open URL [--profile P] [--offset N]   open a page: text + numbered links
   web.py follow K [--profile P] [--offset N]   follow link #K from the last opened page
   web.py more [--profile P] --offset N          the next chunk of text of the last page
+  web.py save URL [--profile P]                 save: a file as is, a page as PDF (work/files/web/)
 
 Clicks nothing and submits nothing: only GET navigation to addresses.
 A profile (--profile) is the owner's saved login (web_login.py); with a profile
@@ -18,6 +19,7 @@ import json
 import os
 import re
 import socket
+from datetime import datetime
 import sys
 from urllib.parse import urljoin, urlparse
 
@@ -217,14 +219,101 @@ def respond(profile, final, title, text, links, offset, table_view=""):
     out(res)
 
 
+SAVE_DIR = os.path.join(BASE, "work", "files", "web")
+SAVE_MAX = 45 * 1024 * 1024
+
+
+def _safe(name):
+    name = re.sub(r"[^\w.\- ]+", "_", name, flags=re.U).strip(" ._") or "file"
+    return name[:80]
+
+
+def save(url, profile):
+    """Save from a link: a file (PDF etc.) as is; a web page as PDF. GET only, clicks nothing.
+    Prints {"saved": path, ...}; the file can then be sent to the owner with send_file.py."""
+    os.makedirs(SAVE_DIR, mode=0o700, exist_ok=True)
+    lock = None
+    with sync_playwright() as pw:
+        if profile:
+            pdir = os.path.join(PROFILES_DIR, profile)
+            if not os.path.isdir(pdir):
+                out({"error": f"profile {profile} doesn't exist — the owner must log in with web_login.py {profile}"}, 1)
+            lock = open(os.path.join(PROFILES_DIR, f".{profile}.lock"), "w")
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            ctx = pw.chromium.launch_persistent_context(pdir, headless=True, channel="chromium")
+            load_cookies(ctx, pdir)
+        else:
+            browser = pw.chromium.launch(headless=True, channel="chromium")
+            ctx = browser.new_context()
+        ctx.set_default_timeout(60000)
+        try:
+            resp = ctx.request.get(url, max_redirects=10)
+            final = resp.url
+            why = check_url(final, profile)
+            if why or (profile and is_login_page(final)):
+                out({"error": "the link led to " + str(urlparse(final).hostname) + " — "
+                     + (why or "a login page (session expired?)"), "url": final}, 1)
+            ctype = (resp.headers.get("content-type") or "").split(";")[0].strip().lower()
+            stamp = datetime.now().strftime("%Y%m%d-%H%M")
+            if ctype in ("text/html", "application/xhtml+xml", ""):
+                page = ctx.new_page()
+                page.goto(url, wait_until="domcontentloaded")
+                try:
+                    page.wait_for_load_state("networkidle", timeout=8000)
+                except PWError:
+                    pass
+                title = page.title() or urlparse(final).path.rsplit("/", 1)[-1]
+                path = os.path.join(SAVE_DIR, f"{_safe(title)}_{stamp}.pdf")
+                page.pdf(path=path, format="A4", landscape=True, print_background=True,
+                         margin={"top": "8mm", "bottom": "8mm", "left": "8mm", "right": "8mm"})
+                kind = "page saved as PDF"
+            else:
+                body = resp.body()
+                if len(body) > SAVE_MAX:
+                    out({"error": f"the file is over {SAVE_MAX // 1024 // 1024} MB", "url": final}, 1)
+                name = urlparse(final).path.rsplit("/", 1)[-1] or "file"
+                cd = resp.headers.get("content-disposition") or ""
+                m = re.search(r'filename\*?=(?:UTF-8\'\')?"?([^";]+)', cd)
+                if m:
+                    name = m.group(1)
+                base, ext = os.path.splitext(_safe(name))
+                if not ext:
+                    ext = {"application/pdf": ".pdf", "image/png": ".png", "image/jpeg": ".jpg"}.get(ctype, ".bin")
+                path = os.path.join(SAVE_DIR, f"{base}_{stamp}{ext}")
+                with open(path, "wb") as f:
+                    f.write(body)
+                title, kind = name, "file downloaded"
+            os.chmod(path, 0o600)
+            if profile and not check_url(final, profile) and not is_login_page(final):
+                save_cookies(ctx, pdir)
+        finally:
+            ctx.close()
+            if lock:
+                lock.close()
+    out({"saved": path, "kind": kind, "type": ctype or "text/html", "title": title,
+         "size_kb": round(os.path.getsize(path) / 1024), "url": final,
+         "next": f"python3 {BASE}/send_file.py '{path}' --caption '...'"})
+
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("cmd", choices=["open", "follow", "more"])
+    ap.add_argument("cmd", choices=["open", "follow", "more", "save"])
     ap.add_argument("arg", nargs="?")
     ap.add_argument("--profile", choices=sorted(PROFILES))
     ap.add_argument("--offset", type=int, default=0)
     a = ap.parse_args()
     prof = a.profile
+
+    if a.cmd == "save":
+        if not a.arg:
+            out({"error": "a URL is needed"}, 1)
+        why = check_url(a.arg, prof)
+        if why:
+            out({"error": why, "url": a.arg}, 1)
+        try:
+            save(a.arg, prof)
+        except PWError as e:
+            out({"error": "browser: " + str(e).splitlines()[0][:300], "url": a.arg}, 1)
 
     if a.cmd == "more":
         st = load_state(prof)

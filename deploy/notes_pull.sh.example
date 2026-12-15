@@ -1,0 +1,18 @@
+#!/bin/sh
+# Optional: keep your notes (e.g. an Obsidian vault synced to Google Drive) on the assistant's machine.
+# Copy to ~/assistant/notes_pull.sh, set REMOTE and A, chmod +x, run from cron every 15 min.
+# Needs rclone with a remote that points at the vault folder (`rclone config`).
+#
+# 1) The assistant's folder (A): take your edits (newer wins), refresh the bot's notes, send them back.
+# 2) Everything else: only remote -> machine (text: md, canvas, pdf; no audio, no .obsidian).
+REMOTE="gdrive:"            # rclone remote (and folder) of the vault
+V="$HOME/notes"             # = notes_dir in config.json
+A="Assistant"               # = assistant_dir in config.json, relative to the vault
+cd "$(dirname "$0")" || exit 1
+rclone copy "$REMOTE$A" "$V/$A" --update --include "*.md" --log-level ERROR
+/usr/bin/python3 vault_export.py
+rclone copy "$V/$A" "$REMOTE$A" --update --include "*.md" --log-level ERROR
+exec rclone sync "$REMOTE" "$V" \
+  --filter "- .obsidian/**" --filter "- .trash/**" --filter "- $A/**" \
+  --filter "+ *.md" --filter "+ *.canvas" --filter "+ *.pdf" --filter "- *" \
+  --max-delete 50 --fast-list --log-level ERROR

@@ -2,7 +2,7 @@
 
 Everything that is specific to *you* lives in config.json, not in the code:
 who you are (for the AI prompts), the language of replies, Moodle sites/courses,
-browser login profiles, a timetable page to watch, where your notes are.
+browser login profiles, a timetable page to watch, where your notes and the bot's memory are.
 """
 import json
 import os
@@ -30,6 +30,11 @@ BROWSER_PROFILES = CFG.get("browser_profiles", {})
 SCHEDULE_URL = CFG.get("schedule_url", "")
 # Folder with your lecture notes / markdown notes for notes.py
 NOTES_DIR = os.path.expanduser(CFG.get("notes_dir", "~/notes"))
+# The assistant's own notes inside your notes folder (deadlines, agreements, chat digest, memory) —
+# e.g. an "Assistant" folder in your Obsidian vault. vault_export.py updates the notes that exist there.
+ASSISTANT_DIR = os.path.expanduser(CFG.get("assistant_dir", os.path.join(NOTES_DIR, "Assistant")))
+# Long-term memory: a Markdown note added to every chat request; the bot keeps it itself
+MEMORY_FILE = os.path.expanduser(CFG.get("memory_file", os.path.join(ASSISTANT_DIR, "Memory.md")))
 
 
 def fill(prompt: str) -> str:
