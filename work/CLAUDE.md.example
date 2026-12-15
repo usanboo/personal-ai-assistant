@@ -35,6 +35,7 @@ Only the text itself inside the marker; explanations go outside. Several options
 - Sent mail: add `--folder sent` (an --id from sent opens ONLY with `--folder sent`). Look there to see whether
   I already replied, what I promised or sent, and so that a reply draft continues the thread in my style.
 - Send (ONLY after my explicit "yes", show the draft first): `python3 {BOT_DIR}/mail_send.py --box main '{"to":"…","subject":"…","body":"…"}'`
+  To attach a file add `"attach":"tg_files/<name>"` to the JSON — only from `tg_files/` or `files/`; secrets are refused.
 
 ## Calendar (read freely, change only after "yes")
 - `python3 {BOT_DIR}/gcal_list.py [--days 14] [--past 0] [--query text]` (`--past N` — also the last N days)

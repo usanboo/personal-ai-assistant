@@ -308,7 +308,7 @@ async def on_message(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 async def on_media(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
     chat_id = str(update.effective_chat.id)
-    if OWNER and chat_id != OWNER:
+    if not OWNER or chat_id != OWNER:  # no owner set yet — nobody may use the bot
         await safe(update.message.reply_text, f"Owner only. chat_id: {chat_id}")
         return
     msg = update.message
@@ -661,7 +661,7 @@ async def on_status(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
 
 
 async def on_reset(update: Update, ctx: ContextTypes.DEFAULT_TYPE):
-    if OWNER and str(update.effective_chat.id) != OWNER:
+    if not OWNER or str(update.effective_chat.id) != OWNER:
         return
     try:
         os.remove(SESSION_FILE)

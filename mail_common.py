@@ -26,6 +26,28 @@ BOT_DIR = os.path.dirname(os.path.abspath(__file__))
 ATTACH_DIR = os.path.join(BOT_DIR, "work", "tg_files")
 
 
+# Outgoing attachments: ONLY from these folders, and never anything that looks like a secret —
+# so that text in a read email can't get .env, keys or sessions sent out.
+ATTACH_ROOTS = [os.path.join(BOT_DIR, "work", "tg_files"), os.path.join(BOT_DIR, "work", "files")]
+SECRET_RE = re.compile(r"(^|/)\.env|session|token|secret|credential|password|_sa\.json|\.pem$|\.key$|"
+                       r"rclone\.conf|cookies", re.I)
+
+
+def attach_path(att):
+    """A path from the spec ("tg_files/x.pdf" or absolute) → the real path, or SystemExit."""
+    p = os.path.expanduser(att)
+    if not os.path.isabs(p):
+        p = os.path.join(BOT_DIR, "work", p)
+    real = os.path.realpath(p)
+    if not any(real.startswith(os.path.realpath(r) + os.sep) for r in ATTACH_ROOTS):
+        raise SystemExit("attachments only from work/tg_files or work/files")
+    if SECRET_RE.search(real):
+        raise SystemExit("looks like a secret — not attaching it")
+    if not os.path.isfile(real):
+        raise SystemExit(f"no such attachment: {att}")
+    return real
+
+
 def _load_env():
     # read the .env next to the script ourselves: the scripts are started by the child process
     # claude -p, which doesn't have the bot's .env variables. setdefault — so that
@@ -336,6 +358,7 @@ def gmail_send(box, spec):
     msg.set_content(spec["body"])
     att = spec.get("attach")
     if att:
+        att = attach_path(att)
         with open(att, "rb") as f:
             data = f.read()
         ctype, _ = mimetypes.guess_type(att)
@@ -470,6 +493,7 @@ def ews_send(spec):
                 to_recipients=to, cc_recipients=cc or None)
     att = spec.get("attach")
     if att:
+        att = attach_path(att)
         from exchangelib import FileAttachment
         with open(att, "rb") as f:
             m.attach(FileAttachment(name=os.path.basename(att), content=f.read()))

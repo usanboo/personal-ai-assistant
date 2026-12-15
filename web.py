@@ -119,6 +119,61 @@ def check_url(url, profile):
     return None if ok else why
 
 
+def guard(ctx):
+    """Check EVERY request of the browser context: no private/local addresses, also not via redirects.
+    Page/frame navigations are fetched without following redirects, and each redirect target is
+    checked before the browser follows it. Other requests (images, scripts, XHR) are checked by host.
+    Returns a list that collects blocked navigations (to report them instead of an empty page)."""
+    cache, blocked = {}, []
+
+    def ok(url):
+        p = urlparse(url)
+        if p.scheme in ("data", "blob", "about"):
+            return True
+        if p.scheme not in ("http", "https"):
+            return False
+        h = (p.hostname or "").lower()
+        if h not in cache:
+            cache[h] = host_ok(h, None)[0]
+        return cache[h]
+
+    def handle(route, request):
+        nav = request.is_navigation_request()
+        if not ok(request.url):
+            if nav:
+                blocked.append(request.url)
+            return route.abort("blockedbyclient")
+        if not nav:
+            return route.continue_()
+        try:
+            resp = route.fetch(max_redirects=0)
+        except PWError:
+            return route.abort()
+        loc = resp.headers.get("location")
+        if 300 <= resp.status < 400 and loc and not ok(urljoin(request.url, loc)):
+            blocked.append(urljoin(request.url, loc))
+            return route.abort("blockedbyclient")
+        return route.fulfill(response=resp)
+
+    ctx.route("**/*", handle)
+    return blocked
+
+
+def fetch_checked(ctx, url, profile):
+    """GET with redirects followed by hand: every hop is checked (no private network)."""
+    for _ in range(10):
+        resp = ctx.request.get(url, max_redirects=0)
+        loc = resp.headers.get("location")
+        if not (300 <= resp.status < 400 and loc):
+            return resp, url
+        nxt = urljoin(url, loc)
+        why = check_url(nxt, None)
+        if why:
+            out({"error": "the link redirects to a blocked address: " + why, "url": nxt}, 1)
+        url = nxt
+    out({"error": "too many redirects", "url": url}, 1)
+
+
 def is_login_page(url):
     return bool(re.search(r"/login(/|\.|$)|/Shibboleth\.sso|/idp/profile/", urlparse(url).path, re.I))
 
@@ -159,6 +214,7 @@ def render(url, profile):
             browser = pw.chromium.launch(headless=True, channel="chromium")
             ctx = browser.new_context()
         ctx.set_default_timeout(30000)
+        blocked = guard(ctx)
         try:
             page = ctx.new_page()
             page.goto(url, wait_until="domcontentloaded")
@@ -167,6 +223,8 @@ def render(url, profile):
             except PWError:
                 pass
             final = page.url
+            if blocked:
+                out({"error": "navigation blocked (private network): " + blocked[0], "url": url}, 1)
             title = page.title()
             text = page.inner_text("body")
             raw = page.eval_on_selector_all(
@@ -246,9 +304,9 @@ def save(url, profile):
             browser = pw.chromium.launch(headless=True, channel="chromium")
             ctx = browser.new_context()
         ctx.set_default_timeout(60000)
+        guard(ctx)
         try:
-            resp = ctx.request.get(url, max_redirects=10)
-            final = resp.url
+            resp, final = fetch_checked(ctx, url, profile)
             why = check_url(final, profile)
             if why or (profile and is_login_page(final)):
                 out({"error": "the link led to " + str(urlparse(final).hostname) + " — "
@@ -343,6 +401,8 @@ def main():
         final, title, text, links, table_view = render(url, prof)
     except PWError as e:
         out({"error": "browser: " + str(e).splitlines()[0][:300], "url": url}, 1)
+    if not prof and check_url(final, None):
+        out({"error": "the page led to a blocked address: " + check_url(final, None), "url": final}, 1)
     if prof and check_url(final, prof):
         # the server redirected to another domain — usually a login page (session expired)
         out({"error": "the session seems to have expired: the portal redirected to " + str(urlparse(final).hostname)
